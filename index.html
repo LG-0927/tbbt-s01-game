@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FAF7F0" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="4A 口语大冒险" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>Apartment 4A ·《生活大爆炸》第一季全 17 集口语大冒险</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brandHome" role="button" tabindex="0" title="回到全季 17 集大厅">
+        <div class="atom-logo" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="38" height="38">
+            <ellipse cx="24" cy="24" rx="20" ry="8" fill="none" stroke="#1E2430" stroke-width="2.4" transform="rotate(30 24 24)" />
+            <ellipse cx="24" cy="24" rx="20" ry="8" fill="none" stroke="#0D9488" stroke-width="2.4" transform="rotate(-30 24 24)" />
+            <ellipse cx="24" cy="24" rx="20" ry="8" fill="none" stroke="#E84A3C" stroke-width="2.4" transform="rotate(90 24 24)" />
+            <circle cx="24" cy="24" r="4.8" fill="#F59E0B" stroke="#1E2430" stroke-width="2" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Apartment 4A <span class="ep-badge">第一季全17集</span></h1>
+          <p>《生活大爆炸》口语无痛闯关</p>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <select id="epSelector" class="ep-select" aria-label="切换集数" title="快速切换当前学习集数"></select>
+        <div class="hud-pill rank-pill" id="hudRank" title="当前头衔与经验值">
+          <span class="pill-icon" id="rankIcon">📦</span>
+          <span id="rankTitle">4A 门外新邻居</span>
+          <span class="xp-tag" id="xpValue">0 XP</span>
+        </div>
+        <div class="hud-pill mastery-pill" title="第一季已掌握词条数（达到 2 星及以上）">
+          <span>⚛️</span>
+          <span id="masteryCount">0 / 336</span>
+        </div>
+        <button class="icon-btn" id="btnSlowSpeech" title="切换英语朗读语速（正常 / 慢速精听）">
+          🐢 <span>正常</span>
+        </button>
+        <button class="icon-btn" id="btnToggleSfx" title="开关游戏音效">
+          🔊 <span>音效</span>
+        </button>
+        <button class="icon-btn" id="btnBackupModal" title="进度存档备份与跨设备同步">
+          💾 <span>存档</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="main-nav" aria-label="游戏模式导航">
+      <button class="nav-tab active" data-view="home">🏠 全季大厅</button>
+      <button class="nav-tab" data-view="story">🎬 情境闯关</button>
+      <button class="nav-tab" data-view="match">⚡ 气泡消消乐</button>
+      <button class="nav-tab" data-view="builder">🧩 造句拼拼乐</button>
+      <button class="nav-tab" data-view="radar">🚨 语气雷达</button>
+      <button class="nav-tab" data-view="mistakes" id="navMistakes">🔁 错题本 <span class="nav-count" id="navMistakeBadge">0</span></button>
+      <button class="nav-tab" data-view="codex">📒 白板图鉴</button>
+    </nav>
+  </header>
+
+  <main class="container" id="appRoot"></main>
+
+  <!-- 进度存档与跨设备同步弹窗 -->
+  <div class="modal-backdrop" id="backupModal" hidden>
+    <div class="modal-card card" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+      <div class="stage-header" style="margin-bottom:10px">
+        <h3 id="backupTitle">💾 学习进度与存档管理</h3>
+        <button class="icon-btn" id="btnCloseBackup">✕ 关闭</button>
+      </div>
+      <p style="font-size:0.86rem;color:var(--ink-muted);margin-bottom:14px">
+        你的全部进度（17 集掌握星级、XP、连击、收藏夹、每道错题的错误次数与重复挑战次数）会自动实时保存在当前浏览器本地。如需在手机和电脑之间同步，可导出/导入存档！
+      </p>
+      <div class="backup-summary" id="backupSummary"></div>
+      <div class="hero-actions" style="margin:14px 0">
+        <button class="btn btn-teal btn-sm" id="btnExportFile">📤 下载 JSON 存档</button>
+        <label class="btn btn-yellow btn-sm" style="cursor:pointer">
+          📥 导入 JSON 存档
+          <input type="file" id="inputImportFile" accept=".json,application/json" hidden />
+        </label>
+        <button class="btn btn-sm" id="btnCopyCode">📋 复制存档口令</button>
+      </div>
+      <div style="margin-top:10px">
+        <label for="pasteCodeInput" style="font-size:0.8rem;font-weight:700;display:block;margin-bottom:5px">或粘贴存档口令恢复进度：</label>
+        <div style="display:flex;gap:8px">
+          <input type="text" id="pasteCodeInput" class="search-input" placeholder="粘贴存档口令..." />
+          <button class="btn btn-dark btn-sm" id="btnApplyCode">恢复</button>
+        </div>
+      </div>
+      <div style="margin-top:16px;padding-top:12px;border-top:1.5px dashed #D5CEC0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <span style="font-size:0.78rem;color:var(--ink-muted)">自动存档状态：<b style="color:var(--green)">● 已开启 (localStorage)</b></span>
+        <button class="btn btn-sm" id="btnResetAllProgress" style="color:var(--red)">🗑️ 清空全部进度</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="episodes_data.js"></script>
+  <script src="s01e01_curated.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

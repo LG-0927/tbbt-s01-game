@@ -1,0 +1,17 @@
+{
+  "name": "Apartment 4A · 生活大爆炸第一季口语大冒险",
+  "short_name": "4A 口语大冒险",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF7F0",
+  "theme_color": "#FAF7F0",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
