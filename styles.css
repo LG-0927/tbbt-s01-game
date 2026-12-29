@@ -799,6 +799,58 @@ body {
 .chunk-pill.in-tray { background: var(--teal-soft); }
 .chunk-pill:disabled { opacity: 0.25; box-shadow: none; cursor: default; }
 
+/* Listen Blitz */
+.listen-card {
+  background: linear-gradient(180deg, #FFFDF5 0%, #FFF7CE 100%);
+  border: var(--border);
+  border-radius: 17px;
+  box-shadow: var(--shadow);
+  padding: 22px 18px;
+  text-align: center;
+  margin-bottom: 15px;
+}
+
+.listen-big-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--red);
+  color: #fff;
+  border: var(--border);
+  border-radius: 99px;
+  padding: 13px 26px;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  margin: 10px 0 12px;
+  transition: transform 0.1s ease;
+}
+.listen-big-btn:hover { transform: scale(1.03); }
+.listen-big-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+
+.listen-sub-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.listen-peek {
+  margin-top: 12px;
+  background: var(--surface);
+  border: 2px dashed var(--ink);
+  border-radius: 11px;
+  padding: 9px 14px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1.08rem;
+  font-weight: 800;
+  display: inline-block;
+}
+
 /* Tone Radar */
 .radar-card {
   background: #FFFDF7;

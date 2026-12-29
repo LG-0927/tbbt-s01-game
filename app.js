@@ -6,7 +6,7 @@
   const STORAGE_KEY = "tbbt_s01_season_v2";
   const LEGACY_V1_KEY = "tbbt_s01e01_game_v1";
 
-  // 索引全季 17 集 & 全部 336 个词条
+  // 索引全季 17 集 & 全部 257 条黄色高频词条
   const epMap = new Map();
   const itemMap = new Map();
   const allItems = [];
@@ -18,17 +18,16 @@
     }
   }
 
-  // 默认持久化状态
   const defaultState = {
-    version: 2,
+    version: 3,
     currentEp: "S01E01",
     xp: 0,
     bestCombo: 0,
     completedRounds: 0,
     studyDays: [],
-    mastery: {},          // itemUid -> 0..3
-    starred: [],          // itemUid[]
-    mistakeRecords: {},   // questionKey -> { key, type, epCode, itemUid, phrase, meaning, prompt, answer, wrongCount, retryAttempts, retrySuccessCount, status, lastWrongAt, lastTriedAt, history }
+    mastery: {},
+    starred: [],
+    mistakeRecords: {},
     prefs: { slow: false, sfx: true }
   };
 
@@ -37,12 +36,32 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
+  function sanitizeYellowOnly(st) {
+    // 仅保留 257 条黄色高频词条对应的进度、收藏和错题，自动清理非高亮旧记录
+    const cleanMastery = {};
+    for (const [uid, val] of Object.entries(st.mastery || {})) {
+      if (itemMap.has(uid)) cleanMastery[uid] = val;
+    }
+    st.mastery = cleanMastery;
+    st.starred = (st.starred || []).filter(uid => itemMap.has(uid));
+
+    const cleanMistakes = {};
+    for (const [k, rec] of Object.entries(st.mistakeRecords || {})) {
+      if (rec && rec.itemUid && itemMap.has(rec.itemUid) && rec.type !== "radar") {
+        cleanMistakes[k] = rec;
+      }
+    }
+    st.mistakeRecords = cleanMistakes;
+    if (!epMap.has(st.currentEp)) st.currentEp = "S01E01";
+    return st;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        return {
+        return sanitizeYellowOnly({
           ...structuredClone(defaultState),
           ...parsed,
           prefs: { ...defaultState.prefs, ...(parsed.prefs || {}) },
@@ -50,9 +69,8 @@
           mistakeRecords: parsed.mistakeRecords || {},
           starred: Array.isArray(parsed.starred) ? parsed.starred : [],
           studyDays: Array.isArray(parsed.studyDays) ? parsed.studyDays : []
-        };
+        });
       }
-      // 迁移旧版 S01E01 存档
       const oldRaw = localStorage.getItem(LEGACY_V1_KEY);
       if (oldRaw) {
         const old = JSON.parse(oldRaw);
@@ -64,14 +82,13 @@
           migrated.mastery[`S01E01-${String(k).padStart(2, "0")}`] = v;
         }
         migrated.starred = (old.starred || []).map(k => `S01E01-${String(k).padStart(2, "0")}`);
-        return migrated;
+        return sanitizeYellowOnly(migrated);
       }
     } catch {}
     return structuredClone(defaultState);
   }
 
   let state = loadState();
-  if (!epMap.has(state.currentEp)) state.currentEp = "S01E01";
   AUDIO.setSlowMode(!!state.prefs.slow);
   AUDIO.setSfx(state.prefs.sfx !== false);
 
@@ -137,34 +154,16 @@
     return `${mm}-${dd} ${hh}:${mi}`;
   }
 
-  function getCurrentEp() {
-    return epMap.get(state.currentEp) || SEASON.episodes[0];
-  }
-
-  function getMastery(uid) {
-    return state.mastery[uid] || 0;
-  }
-
+  function getCurrentEp() { return epMap.get(state.currentEp) || SEASON.episodes[0]; }
+  function getMastery(uid) { return state.mastery[uid] || 0; }
   function getRank() {
     let r = CURATED.ranks[0];
-    for (const cand of CURATED.ranks) {
-      if (state.xp >= cand.minXp) r = cand;
-    }
+    for (const cand of CURATED.ranks) if (state.xp >= cand.minXp) r = cand;
     return r;
   }
-
-  function getSeasonMasteredCount() {
-    return allItems.filter(it => getMastery(it.uid) >= 2).length;
-  }
-
-  function getEpMasteredCount(ep) {
-    return ep.items.filter(it => getMastery(it.uid) >= 2).length;
-  }
-
-  function getAllMistakeList() {
-    return Object.values(state.mistakeRecords || {});
-  }
-
+  function getSeasonMasteredCount() { return allItems.filter(it => getMastery(it.uid) >= 2).length; }
+  function getEpMasteredCount(ep) { return ep.items.filter(it => getMastery(it.uid) >= 2).length; }
+  function getAllMistakeList() { return Object.values(state.mistakeRecords || {}); }
   function getActiveMistakesCount(epCode = null) {
     return getAllMistakeList().filter(m => m.status === "active" && (!epCode || m.epCode === epCode)).length;
   }
@@ -177,9 +176,7 @@
 
     if (isCorrect) {
       state.xp += xpGain;
-      if (itemUid) {
-        state.mastery[itemUid] = Math.min(3, (state.mastery[itemUid] || 0) + 1);
-      }
+      if (itemUid) state.mastery[itemUid] = Math.min(3, (state.mastery[itemUid] || 0) + 1);
       if (existing) {
         if (isRetryMode) {
           existing.retryAttempts = (existing.retryAttempts || 0) + 1;
@@ -193,9 +190,7 @@
     } else {
       if (existing) {
         existing.wrongCount = (existing.wrongCount || 1) + 1;
-        if (isRetryMode) {
-          existing.retryAttempts = (existing.retryAttempts || 0) + 1;
-        }
+        if (isRetryMode) existing.retryAttempts = (existing.retryAttempts || 0) + 1;
         existing.status = "active";
         existing.lastWrongAt = now;
         existing.lastTriedAt = now;
@@ -228,7 +223,7 @@
     return state.mistakeRecords[key] || null;
   }
 
-  // ==================== 智能题库生成引擎（全 17 集统一可用） ====================
+  // ==================== 智能题库生成（纯 257 条黄色高频） ====================
   const IRREG = {
     be: ["am", "is", "are", "was", "were", "been", "being"],
     have: ["has", "had", "having"],
@@ -283,14 +278,11 @@
     sleep: ["sleeps", "slept", "sleeping"],
     spend: ["spends", "spent", "spending"],
     stick: ["sticks", "stuck", "sticking"],
-    swear: ["swears", "swore", "sworn", "swearing"],
     wear: ["wears", "wore", "worn", "wearing"],
     write: ["writes", "wrote", "written", "writing"]
   };
 
-  function escapeRegex(s) {
-    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
+  function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
   function wordPattern(w) {
     const low = w.toLowerCase();
@@ -300,16 +292,9 @@
     if (low === "something") {
       return "(?:it|this|that|these|those|them|the\\s+\\w+(?:\\s+\\w+)?|my\\s+\\w+|your\\s+\\w+|\\w+)";
     }
-    if (low === "your" || low === "my" || low === "his" || low === "her") {
-      return "(?:my|your|his|her|our|their)";
-    }
-    if (low === "him" || low === "her") {
-      return "(?:me|you|him|her|us|them)";
-    }
-    if (IRREG[low]) {
-      return `(?:${[low, ...IRREG[low]].map(escapeRegex).join("|")})`;
-    }
-    // Regular verb/noun inflections
+    if (low === "your" || low === "my" || low === "his" || low === "her") return "(?:my|your|his|her|our|their)";
+    if (low === "him" || low === "her") return "(?:me|you|him|her|us|them)";
+    if (IRREG[low]) return `(?:${[low, ...IRREG[low]].map(escapeRegex).join("|")})`;
     if (low.length >= 3 && /^[a-z]+$/.test(low)) {
       const stem = low.endsWith("e") ? low.slice(0, -1) : low;
       return `(?:${escapeRegex(low)}(?:s|es|ed|d|ing)?|${escapeRegex(stem)}(?:ed|ing|ies|ied))`;
@@ -322,16 +307,13 @@
     const phraseClean = item.phrase.replace(/…|\.\.\.|[.!?]+$/g, "").trim();
     const words = phraseClean.split(/\s+/).filter(Boolean);
     if (!ex || words.length === 0 || words.length > 6) return null;
-    // Skip if phrase IS basically the whole example sentence
     if (phraseClean.length >= ex.length * 0.72) return null;
-
     const patternStr = words.map(wordPattern).join("\\s+");
     try {
       const re = new RegExp(`\\b${patternStr}\\b`, "i");
       const m = ex.match(re);
       if (m && m[0].length < ex.length * 0.78 && m[0].length >= 3) {
-        const blanked = ex.slice(0, m.index) + "______" + ex.slice(m.index + m[0].length);
-        return { blanked, answer: m[0] };
+        return { blanked: ex.slice(0, m.index) + "______" + ex.slice(m.index + m[0].length), answer: m[0] };
       }
     } catch {}
     return null;
@@ -350,21 +332,17 @@
   }
 
   function buildStoryQuestionForItem(item) {
-    // 优先使用 S01E01 精选剧情题
     const curated = CURATED.e01Story.find(q => q.itemUid === item.uid);
     if (curated) return curated;
 
     const ep = epMap.get(item.epCode);
     const others = ep.items.filter(x => x.uid !== item.uid);
-    const seed = seededHash(item.uid);
     const pickedOthers = [...others].sort((a, b) => seededHash(a.uid + item.uid) - seededHash(b.uid + item.uid)).slice(0, 3);
-
     const cloze = tryMakeCloze(item);
     const speaker = inferSpeaker(item);
     const sc = ep.scenes.find(s => s.id === item.scene) || ep.scenes[0];
 
     if (cloze) {
-      const distractorTexts = pickedOthers.map(o => o.phrase.replace(/…|\.\.\.$/g, "").trim());
       return {
         key: `story:${item.epCode}:${String(item.id).padStart(2, "0")}`,
         epCode: item.epCode,
@@ -376,16 +354,15 @@
         promptLine: cloze.blanked,
         options: [
           { text: cloze.answer, correct: true },
-          ...distractorTexts.map((t, i) => ({
-            text: t,
+          ...pickedOthers.map(o => ({
+            text: o.phrase.replace(/…|\.\.\.$/g, "").trim(),
             correct: false,
-            why: `「${pickedOthers[i].phrase}」意思是“${pickedOthers[i].meaning}”，这里应填 ${cloze.answer}（${item.meaning}）。`
+            why: `「${o.phrase}」意思是“${o.meaning}”，这里应填 ${cloze.answer}（${item.meaning}）。`
           }))
         ]
       };
     }
 
-    // Scenario-to-expression choice
     return {
       key: `story:${item.epCode}:${String(item.id).padStart(2, "0")}`,
       epCode: item.epCode,
@@ -393,7 +370,7 @@
       itemUid: item.uid,
       speaker,
       setting: `${ep.code} · 场景${item.scene}（${sc.shortTitle}）· ${item.time}`,
-      context: `${item.note}`,
+      context: item.note,
       promptLine: `想地道表达「${item.meaning}」，该说哪一句？`,
       options: [
         { text: item.phrase, correct: true },
@@ -414,7 +391,6 @@
     return items.map(buildStoryQuestionForItem);
   }
 
-  // 智能将整句拆分为 3-6 个自然词块
   function chunkSentence(sentence) {
     const words = sentence.trim().split(/\s+/);
     if (words.length <= 4) return words;
@@ -427,7 +403,6 @@
         chunks.push(words.slice(i).join(" "));
         break;
       }
-      // 如果当前词以句号/问号/逗号结尾，优先在这里断开
       let take = 1;
       while (take < targetChunkSize && i + take < words.length) {
         if (/[.!?,;:]$/.test(words[i + take - 1])) break;
@@ -441,7 +416,6 @@
 
   function pickBuilderDistractor(ep, st) {
     const answerLow = st.answer.toLowerCase();
-    // 常见语法陷阱干扰词优先
     if (/\bto\s+\w+ing\b/i.test(st.answer)) {
       const m = st.answer.match(/\bto\s+(\w+)ing\b/i);
       if (m && m[1].length >= 2) return m[1];
@@ -452,9 +426,7 @@
     if (/\bit out\b/i.test(st.answer)) return "out it";
     if (/\bask you a favor\b/i.test(st.answer)) return "do you a favor";
     if (/\bdelivered\b/i.test(st.answer)) return "deliver";
-    if (/\bper se\b/i.test(st.answer)) return "per it";
 
-    // 否则从同集其他词条中选一个不会重名的短语片段
     const cand = ep.items.find(it => {
       const first = it.phrase.split(/\s+/).slice(0, 2).join(" ");
       return first.length >= 3 && !answerLow.includes(first.toLowerCase());
@@ -481,75 +453,66 @@
 
   function getBuilderPoolForEpisode(epCode) {
     const ep = epMap.get(epCode);
-    if (!ep) return [];
-    return ep.selfTests.map(st => buildBuilderQuestion(ep, st));
+    return ep ? ep.selfTests.map(st => buildBuilderQuestion(ep, st)) : [];
   }
 
-  function buildRadarCardForItem(item) {
-    const curated = CURATED.e01Radar.find(r => r.itemUid === item.uid);
-    if (curated) return curated;
+  function buildListenQuestionForItem(item) {
+    const ep = epMap.get(item.epCode);
+    const pool = ep.items.length >= 4 ? ep.items : allItems;
+    const others = pool.filter(x => x.uid !== item.uid);
+    const pickedOthers = [...others].sort((a, b) => seededHash(a.uid + item.uid + "L") - seededHash(b.uid + item.uid + "L")).slice(0, 3);
     return {
-      key: `radar:${item.epCode}:${String(item.id).padStart(2, "0")}`,
+      key: `listen:${item.epCode}:${String(item.id).padStart(2, "0")}`,
       epCode: item.epCode,
       itemUid: item.uid,
-      situation: `你想表达「${item.meaning}」，在日常对话中直接说出：“${item.example}”（核心表达：${item.phrase}）`,
-      verdict: item.daily ? "safe" : "caution",
-      verdictLabel: item.daily ? "🌟 黄色高亮 · 日常优先放心用" : "⚠️ 非高亮 · 需留意对象、场合或语气",
-      explanation: `${item.phrase}（${item.meaning}）：${item.note}`
+      phrase: item.phrase,
+      example: item.example,
+      meaning: item.meaning,
+      options: [
+        { text: item.meaning, correct: true },
+        ...pickedOthers.map(o => ({
+          text: o.meaning,
+          correct: false,
+          why: `那是「${o.phrase}」的意思，刚才读的是「${item.phrase}」（${item.meaning}）。`
+        }))
+      ]
     };
   }
 
-  function getRadarPool(scope = "episode", epCode = state.currentEp) {
-    if (scope === "season_caution") {
-      // 全季 79 条雷区 + 抽样日常高频混合判断
-      const cautions = allItems.filter(it => !it.daily);
-      const dailies = shuffle(allItems.filter(it => it.daily)).slice(0, Math.min(20, cautions.length));
-      return shuffle([...cautions.slice(0, 20), ...dailies]).slice(0, 12).map(buildRadarCardForItem);
-    }
-    if (epCode === "S01E01") return CURATED.e01Radar;
-    const ep = epMap.get(epCode);
-    const cautions = ep.items.filter(it => !it.daily);
-    const dailies = ep.items.filter(it => it.daily).slice(0, Math.max(4, cautions.length + 2));
-    return [...cautions, ...dailies].map(buildRadarCardForItem);
-  }
-
-  // 根据任意错题 key 重建可玩题目（供「错题挑战馆」使用！）
   function reconstructMistakeQuestion(rec) {
     const it = itemMap.get(rec.itemUid);
-    const ep = epMap.get(rec.epCode) || (it ? epMap.get(it.epCode) : SEASON.episodes[0]);
-    if (rec.type === "story" && it) {
+    if (!it) return null;
+    const ep = epMap.get(rec.epCode) || epMap.get(it.epCode);
+    if (rec.type === "story") {
       return { kind: "story", rec, data: buildStoryQuestionForItem(it) };
     }
     if (rec.type === "builder") {
       const m = rec.key.match(/:st(\d+)$/);
       const stNum = m ? Number(m[1]) : 1;
-      const st = ep.selfTests.find(x => x.num === stNum);
+      const st = ep.selfTests.find(x => x.num === stNum) || ep.selfTests.find(x => x.itemUid === it.uid);
       if (st) return { kind: "builder", rec, data: buildBuilderQuestion(ep, st) };
     }
-    if (rec.type === "radar" && it) {
-      return { kind: "radar", rec, data: buildRadarCardForItem(it) };
+    if (rec.type === "listen") {
+      return { kind: "listen", rec, data: buildListenQuestionForItem(it), peeked: false };
     }
-    // Match 错题或兜底：转成 4 选 1 速测题！
-    if (it) {
-      const others = ep.items.filter(x => x.uid !== it.uid);
-      const picks = shuffle(others).slice(0, 3);
-      return {
-        kind: "match_quiz",
-        rec,
-        data: {
-          key: rec.key,
-          epCode: it.epCode,
-          itemUid: it.uid,
-          phrase: it.phrase,
-          meaning: it.meaning,
-          options: shuffle([
-            { text: it.meaning, correct: true },
-            ...picks.map(o => ({ text: o.meaning, correct: false, why: `那是「${o.phrase}」的意思，${it.phrase} 意思是“${it.meaning}”。` }))
-          ])
-        }
-      };
-    }
-    return null;
+    // match 错题转 4 选 1 词义速测
+    const others = ep.items.filter(x => x.uid !== it.uid);
+    const picks = shuffle(others.length >= 3 ? others : allItems.filter(x => x.uid !== it.uid)).slice(0, 3);
+    return {
+      kind: "match_quiz",
+      rec,
+      data: {
+        key: rec.key,
+        epCode: it.epCode,
+        itemUid: it.uid,
+        phrase: it.phrase,
+        meaning: it.meaning,
+        options: shuffle([
+          { text: it.meaning, correct: true },
+          ...picks.map(o => ({ text: o.meaning, correct: false, why: `那是「${o.phrase}」的意思，${it.phrase} 意思是“${it.meaning}”。` }))
+        ])
+      }
+    };
   }
 
   // ==================== 纸屑特效 ====================
@@ -558,10 +521,7 @@
   let particles = [];
   let animId = null;
 
-  function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-  }
+  function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
 
@@ -596,7 +556,7 @@
     animId = particles.length ? requestAnimationFrame(tickConfetti) : null;
   }
 
-  // ==================== HUD & 顶部选择器 ====================
+  // ==================== HUD & 选择器 ====================
   function populateEpSelector() {
     epSelector.innerHTML = SEASON.episodes.map(ep => {
       const done = getEpMasteredCount(ep);
@@ -631,9 +591,9 @@
   let storyState = null;
   let matchState = null;
   let builderState = null;
-  let radarState = null;
+  let listenState = null;
   let mistakeFilter = { status: "all", ep: "all", type: "all", sort: "wrongDesc" };
-  let arenaState = null; // 错题挑战馆进行中状态
+  let arenaState = null;
   let codexFilter = { ep: "current", tab: "all", scene: 0, query: "", maskMode: "none" };
 
   function selectEpisode(epCode, keepView = false) {
@@ -643,13 +603,13 @@
     storyState = null;
     matchState = null;
     builderState = null;
-    radarState = null;
+    listenState = null;
     codexFilter.scene = 0;
     if (keepView) {
       if (currentView === "story") initStory(0);
-      else if (currentView === "match") initMatch(0, "daily");
+      else if (currentView === "match") initMatch(0, "episode");
       else if (currentView === "builder") initBuilder();
-      else if (currentView === "radar") initRadar("episode");
+      else if (currentView === "listen") initListen("episode");
     }
   }
 
@@ -661,9 +621,9 @@
       btn.classList.toggle("active", btn.dataset.view === view);
     });
     if (view === "story") initStory(opts.scene || 0);
-    else if (view === "match") initMatch(opts.scene || 0, opts.mode || (opts.scene ? "scene" : "daily"));
+    else if (view === "match") initMatch(opts.scene || 0, opts.mode || (opts.scene ? "scene" : "episode"));
     else if (view === "builder") initBuilder();
-    else if (view === "radar") initRadar(opts.scope || "episode");
+    else if (view === "listen") initListen(opts.scope || "episode");
     else if (view === "mistakes" && opts.startArenaKeys) startMistakeArena(opts.startArenaKeys);
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -690,18 +650,18 @@
           <div class="ep-card-top">
             <span class="ep-code-pill">${ep.code} · 第${ep.ep}集</span>
             <div style="display:flex;gap:4px;align-items:center">
-              ${epActiveM > 0 ? `<span class="badge badge-caution">⚠️ ${epActiveM} 错题</span>` : ""}
-              ${done === ep.items.length ? `<span class="badge badge-ok">✅ 通关</span>` : `<span class="badge badge-time">${done}/${ep.items.length}</span>`}
+              ${epActiveM > 0 ? `<span class="badge badge-caution">🔥 ${epActiveM} 错题</span>` : ""}
+              ${done === ep.items.length ? `<span class="badge badge-ok">✅ 通关</span>` : `<span class="badge badge-daily">🌟 ${done}/${ep.items.length}</span>`}
             </div>
           </div>
           <div class="ep-card-title">${esc(ep.scenes.map(s => s.shortTitle).slice(0, 2).join(" · "))}</div>
-          <div class="ep-card-sub">🌟 ${ep.dailyCount} 条高频 · ⚠️ ${ep.cautionCount} 条留意语气 · ${ep.selfTests.length} 题自测</div>
+          <div class="ep-card-sub">🌟 ${ep.items.length} 条黄色高频 · 🧩 ${ep.selfTests.length} 道官方自测</div>
           <div class="scene-bar"><div class="scene-bar-fill" style="width:${epPct}%"></div></div>
           <div class="ep-card-actions">
             <button class="btn btn-yellow" data-ep-go="story" data-ep="${ep.code}">🎬 闯关</button>
             <button class="btn btn-teal" data-ep-go="match" data-ep="${ep.code}">⚡ 消消乐</button>
             <button class="btn" data-ep-go="builder" data-ep="${ep.code}">🧩 拼句</button>
-            <button class="btn" data-ep-go="codex" data-ep="${ep.code}">📒 图鉴</button>
+            <button class="btn" data-ep-go="listen" data-ep="${ep.code}">🎧 听音</button>
           </div>
         </article>
       `;
@@ -717,7 +677,7 @@
             <div class="scene-emoji" style="background:${sc.color}22">${sc.icon}</div>
             <div>
               <h4>场景 ${sc.id} · ${esc(sc.title)}</h4>
-              <div class="scene-sub">${scItems.length} 条表达 · ${scItems.filter(x => x.daily).length} 条黄色高频</div>
+              <div class="scene-sub">🌟 ${scItems.length} 条黄色高频表达</div>
             </div>
           </div>
           <div class="scene-bar"><div class="scene-bar-fill" style="width:${scPct}%"></div></div>
@@ -734,15 +694,16 @@
     return `
       <section class="card hero-banner">
         <div>
-          <div class="hero-eyebrow">⚛️ 《生活大爆炸》第一季全 17 集 · 336 条地道口语 · 自动存档</div>
-          <h2>随时随地刷通第一季，每道错题都能反复攻克！</h2>
+          <div class="hero-eyebrow">🌟 纯净黄色高频版 · 第一季 17 集 · 共 257 条日常口语</div>
+          <h2>只刷最值得开口的 257 条黄色高频，无痛拿下第一季！</h2>
           <p class="lead">
-            完整同步你的 17 份 Google Docs 笔记（<b>257 条黄色高频 + 79 条语气雷区 + 152 道官方口语自测</b>）。当前正在学习：<b>${curEp.code} 第 ${curEp.ep} 集</b>。
+            已按你笔记的黄色高亮精准筛选出全部 <b>257 条日常高频表达</b> 与 <b>150 道口语自测</b>（剔除冷僻重话与俚语）。当前正在学习：<b>${curEp.code} 第 ${curEp.ep} 集（${curEp.items.length} 条）</b>。
           </p>
           <div class="hero-actions">
-            <button class="btn btn-primary" data-jump="story">🚀 继续 ${curEp.code} 情境闯关</button>
+            <button class="btn btn-primary" data-jump="story">🚀 ${curEp.code} 情境闯关</button>
             <button class="btn btn-teal" data-jump="match">⚡ ${curEp.code} 消消乐</button>
-            <button class="btn btn-yellow" data-jump="builder">🧩 ${curEp.code} 官方拼句自测</button>
+            <button class="btn btn-yellow" data-jump="builder">🧩 ${curEp.code} 官方拼句</button>
+            <button class="btn" data-jump="listen">🎧 ${curEp.code} 听音秒选</button>
             ${totalMistakes > 0 ? `<button class="btn btn-purple" data-jump="mistakes">🔁 错题挑战馆 (${activeMistakes} 待攻克)</button>` : ""}
           </div>
         </div>
@@ -750,7 +711,7 @@
         <div class="progress-board">
           <div class="progress-row">
             <span>${rank.icon} ${rank.title}</span>
-            <span>全季 ${pct}% (${seasonDone}/${SEASON.totalItems})</span>
+            <span>高频进度 ${pct}% (${seasonDone}/${SEASON.totalItems})</span>
           </div>
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           <div style="font-size:0.77rem;color:var(--ink-muted);margin-bottom:10px">
@@ -766,13 +727,13 @@
       </section>
 
       <div class="section-title">
-        <h3>📺 第一季全 17 集选集大厅</h3>
-        <span style="font-size:0.8rem;color:var(--ink-muted)">点击任意一集即可切换开刷，进度自动保存</span>
+        <h3>📺 第一季全 17 集 · 黄色高频选集大厅</h3>
+        <span style="font-size:0.8rem;color:var(--ink-muted)">全季共 257 条日常高频表达，进度自动保存</span>
       </div>
       <section class="episode-grid">${epCardsHtml}</section>
 
       <div class="section-title">
-        <h3>🗺️ 当前集（${curEp.code}）剧情场景地图</h3>
+        <h3>🗺️ 当前集（${curEp.code}）剧情场景</h3>
         <span style="font-size:0.8rem;color:var(--ink-muted)">${esc(curEp.intro || "")}</span>
       </div>
       <section class="scene-grid">${sceneCards}</section>
@@ -784,14 +745,10 @@
     const curEp = getCurrentEp();
     const pool = getStoryPoolForEpisode(curEp.code, sceneId);
     const count = sceneId > 0 ? pool.length : Math.min(8, pool.length);
-    const questions = shuffle(pool).slice(0, count).map(q => ({
-      ...q,
-      shuffledOptions: shuffle(q.options)
-    }));
     storyState = {
       epCode: curEp.code,
       sceneId,
-      questions,
+      questions: shuffle(pool).slice(0, count).map(q => ({ ...q, shuffledOptions: shuffle(q.options) })),
       index: 0,
       score: 0,
       combo: 0,
@@ -808,7 +765,7 @@
     const filterChips = `
       <div class="filter-bar">
         <span class="ep-code-pill">${curEp.code}</span>
-        <button class="chip ${s.sceneId === 0 ? "active" : ""}" data-story-scene="0">🎲 本集随机 ${Math.min(8, curEp.items.length)} 题</button>
+        <button class="chip ${s.sceneId === 0 ? "active" : ""}" data-story-scene="0">🎲 本集高频随机 ${Math.min(8, curEp.items.length)} 题</button>
         ${curEp.scenes.map(sc => `
           <button class="chip ${s.sceneId === sc.id ? "active" : ""}" data-story-scene="${sc.id}">${sc.icon} 场景${sc.id}</button>
         `).join("")}
@@ -829,7 +786,7 @@
             </p>
             <div class="hero-actions" style="justify-content:center">
               <button class="btn btn-primary" data-story-scene="${s.sceneId}">🔄 再刷一轮</button>
-              ${epActiveM > 0 ? `<button class="btn btn-purple" data-arena-ep="${curEp.code}">⚔️ 立刻重刷本集 ${epActiveM} 道错题</button>` : ""}
+              ${epActiveM > 0 ? `<button class="btn btn-purple" data-arena-ep="${curEp.code}">⚔️ 重刷本集 ${epActiveM} 道错题</button>` : ""}
               <button class="btn btn-teal" data-jump="match">⚡ 去气泡消消乐</button>
             </div>
           </div>
@@ -849,9 +806,9 @@
       feedbackHtml = `
         <div class="feedback-panel ${ok ? "ok" : "err"}">
           <div class="feedback-head">
-            <span class="feedback-title">${ok ? (s.combo >= 3 ? `🔥 Bazinga! ${s.combo} 连击！+20 XP` : "✅ 地道！拿捏住了！+15 XP") : "💡 已存入错题本！Sheldon 白板解析："}</span>
+            <span class="feedback-title">${ok ? (s.combo >= 3 ? `🔥 Bazinga! ${s.combo} 连击！+20 XP` : "✅ 地道！拿捏住了！+15 XP") : "💡 已存入错题本！白板解析："}</span>
             <div style="display:flex;gap:5px;flex-wrap:wrap">
-              ${item.daily ? `<span class="badge badge-daily">🌟 黄色高频</span>` : `<span class="badge badge-caution">⚠️ 留意语气</span>`}
+              <span class="badge badge-daily">🌟 黄色高频</span>
               ${latestRec ? `<span class="counter-pill counter-wrong">❌ 累计错 ${latestRec.wrongCount} 次</span>` : ""}
             </div>
           </div>
@@ -953,33 +910,18 @@
     const s = storyState;
     if (!s) return;
     AUDIO.playClick();
-    if (s.index + 1 < s.questions.length) {
-      s.index += 1;
-      s.answered = null;
-    } else {
-      s.finished = true;
-      state.completedRounds += 1;
-      saveState();
-      AUDIO.playVictory();
-      fireConfetti(48);
-    }
+    if (s.index + 1 < s.questions.length) { s.index += 1; s.answered = null; }
+    else { s.finished = true; state.completedRounds += 1; saveState(); AUDIO.playVictory(); fireConfetti(48); }
     render();
   }
 
   // ==================== 3. 气泡消消乐 (MATCH BLITZ) ====================
-  function initMatch(sceneId = 0, mode = "daily") {
+  function initMatch(sceneId = 0, mode = "episode") {
     const curEp = getCurrentEp();
     let pool = curEp.items;
-    if (mode === "daily") pool = curEp.items.filter(it => it.daily);
-    else if (mode === "caution") {
-      pool = curEp.items.filter(it => !it.daily);
-      if (pool.length < 4) pool = allItems.filter(it => !it.daily);
-    } else if (mode === "season") {
-      pool = allItems;
-    } else if (sceneId > 0) {
-      pool = curEp.items.filter(it => it.scene === sceneId);
-    }
-    const chosen = shuffle(pool).slice(0, 6);
+    if (mode === "season") pool = allItems;
+    else if (mode === "scene" && sceneId > 0) pool = curEp.items.filter(it => it.scene === sceneId);
+    const chosen = shuffle(pool).slice(0, Math.min(6, pool.length));
     matchState = {
       epCode: curEp.code,
       sceneId,
@@ -1001,16 +943,14 @@
 
   function renderMatch() {
     const curEp = getCurrentEp();
-    if (!matchState || (matchState.mode !== "season" && matchState.epCode !== curEp.code)) initMatch(0, "daily");
+    if (!matchState || (matchState.mode !== "season" && matchState.epCode !== curEp.code)) initMatch(0, "episode");
     const m = matchState;
 
     const modeBar = `
       <div class="filter-bar">
-        <span class="ep-code-pill">${m.mode === "season" ? "全季17集" : curEp.code}</span>
-        <button class="chip ${m.mode === "daily" ? "active" : ""}" data-match-mode="daily">🌟 本集高频 6 组</button>
-        <button class="chip ${m.mode === "random" ? "active" : ""}" data-match-mode="random">🎲 本集混战</button>
-        <button class="chip ${m.mode === "caution" ? "active" : ""}" data-match-mode="caution">⚠️ 语气雷区</button>
-        <button class="chip ${m.mode === "season" ? "active" : ""}" data-match-mode="season">🌍 全季 336 条大混战</button>
+        <span class="ep-code-pill">${m.mode === "season" ? "全季257条" : curEp.code}</span>
+        <button class="chip ${m.mode === "episode" ? "active" : ""}" data-match-mode="episode">🌟 本集高频随机 6 组</button>
+        <button class="chip ${m.mode === "season" ? "active" : ""}" data-match-mode="season">🌍 全季 257 条大混战</button>
         ${curEp.scenes.map(sc => `
           <button class="chip ${m.mode === "scene" && m.sceneId === sc.id ? "active" : ""}" data-match-scene="${sc.id}">${sc.icon} 场景${sc.id}</button>
         `).join("")}
@@ -1037,7 +977,7 @@
             </div>
             <div class="hero-actions" style="justify-content:center">
               <button class="btn btn-teal" id="btnMatchAgain">⚡ 再来一局</button>
-              <button class="btn btn-primary" data-jump="story">🎬 去情境闯关</button>
+              <button class="btn btn-primary" data-jump="listen">🎧 去听音秒选</button>
             </div>
           </div>
         </div>
@@ -1058,7 +998,7 @@
 
           <div class="match-board">
             <div class="match-col">
-              <div class="match-col-title">🔊 英文地道表达</div>
+              <div class="match-col-title">🔊 英文高频表达</div>
               ${m.leftTiles.map(it => {
                 const matched = m.matchedUids.has(it.uid);
                 const selected = m.selectedLeft === it.uid;
@@ -1067,7 +1007,7 @@
                   <button class="bubble-tile en ${matched ? "matched" : ""} ${selected ? "selected" : ""} ${wrong ? "wrong" : ""}"
                     data-match-left="${it.uid}" ${matched ? "disabled" : ""}>
                     <span>${esc(it.phrase)}</span>
-                    <span style="font-size:0.78rem">${it.daily ? "🌟" : "⚠️"}</span>
+                    <span style="font-size:0.78rem">🌟</span>
                   </button>
                 `;
               }).join("")}
@@ -1126,8 +1066,7 @@
           xpGain: 10
         });
         AUDIO.playPop();
-        m.selectedLeft = null;
-        m.selectedRight = null;
+        m.selectedLeft = null; m.selectedRight = null;
         if (m.matchedUids.size === m.pairs.length) {
           m.finished = true;
           m.elapsedSec = Math.max(1, Math.round((Date.now() - m.startTime) / 1000));
@@ -1156,8 +1095,7 @@
         }
         AUDIO.playWrong();
         const l = m.selectedLeft, r = m.selectedRight;
-        m.selectedLeft = null;
-        m.selectedRight = null;
+        m.selectedLeft = null; m.selectedRight = null;
         render();
         setTimeout(() => {
           if (matchState && matchState.wrongPair && matchState.wrongPair.left === l && matchState.wrongPair.right === r) {
@@ -1174,10 +1112,9 @@
   // ==================== 4. 造句拼拼乐 (PHRASE BUILDER) ====================
   function initBuilder() {
     const curEp = getCurrentEp();
-    const list = getBuilderPoolForEpisode(curEp.code);
     builderState = {
       epCode: curEp.code,
-      list,
+      list: getBuilderPoolForEpisode(curEp.code),
       index: 0,
       bank: [],
       picked: [],
@@ -1217,13 +1154,11 @@
         <div class="game-shell">
           <div class="card victory-card">
             <div class="victory-emoji">🧩</div>
-            <h3>${curEp.code} 全部 ${b.list.length} 道官方口语自测通关！</h3>
-            <p style="color:var(--ink-muted);margin-bottom:16px">
-              一次拼对 <b>${b.score} / ${b.list.length}</b> 题，进度已自动存档！
-            </p>
+            <h3>${curEp.code} 全部 ${b.list.length} 道高频自测通关！</h3>
+            <p style="color:var(--ink-muted);margin-bottom:16px">一次拼对 <b>${b.score} / ${b.list.length}</b> 题，进度已自动存档！</p>
             <div class="hero-actions" style="justify-content:center">
               <button class="btn btn-yellow" id="btnBuilderRestart">🔄 再拼一遍</button>
-              <button class="btn btn-primary" data-jump="radar">🚨 去测语气雷达</button>
+              <button class="btn btn-primary" data-jump="listen">🎧 去听音秒选</button>
               ${curEp.ep < 17 ? `<button class="btn btn-teal" data-ep-go="builder" data-ep="S01E${String(curEp.ep + 1).padStart(2, "0")}">➡️ 挑战下一集 (S01E${String(curEp.ep + 1).padStart(2, "0")})</button>` : ""}
             </div>
           </div>
@@ -1242,7 +1177,7 @@
           <div class="stage-header">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
               <span class="ep-code-pill">${curEp.code}</span>
-              <span class="badge badge-daily">⭐ 官方自测 第 ${b.index + 1} / ${b.list.length} 题</span>
+              <span class="badge badge-daily">⭐ 高频自测 第 ${b.index + 1} / ${b.list.length} 题</span>
               ${q.time ? `<span class="badge badge-time">⏱ ${q.time}</span>` : ""}
               ${rec ? `<span class="counter-pill counter-wrong">错 ${rec.wrongCount} 次 · 挑战 ${rec.retryAttempts} 次</span>` : ""}
             </div>
@@ -1300,10 +1235,7 @@
     if (prefixLen < q.chunks.length) {
       const targetText = q.chunks[prefixLen];
       const idx = b.bank.findIndex((tok, i) => tok.text === targetText && !b.picked.includes(i));
-      if (idx !== -1) {
-        b.picked.push(idx);
-        AUDIO.playClick();
-      }
+      if (idx !== -1) { b.picked.push(idx); AUDIO.playClick(); }
     }
     b.checked = null;
   }
@@ -1314,23 +1246,11 @@
     const userStr = b.picked.map(i => b.bank[i].text).join(" ").trim();
     const ok = userStr === q.answer;
     b.checked = { ok };
-    if (ok) {
-      b.score += 1;
-      AUDIO.playCorrect(3);
-      AUDIO.speak(q.answer);
-    } else {
-      AUDIO.playWrong();
-    }
+    if (ok) { b.score += 1; AUDIO.playCorrect(3); AUDIO.speak(q.answer); }
+    else AUDIO.playWrong();
     recordMistakeOrResult({
-      key: q.key,
-      type: "builder",
-      epCode: q.epCode,
-      itemUid: q.itemUid,
-      prompt: q.prompt,
-      answer: q.answer,
-      isCorrect: ok,
-      isRetryMode: false,
-      xpGain: 20
+      key: q.key, type: "builder", epCode: q.epCode, itemUid: q.itemUid,
+      prompt: q.prompt, answer: q.answer, isCorrect: ok, isRetryMode: false, xpGain: 20
     });
     render();
   }
@@ -1338,60 +1258,60 @@
   function nextBuilder() {
     const b = builderState;
     AUDIO.playClick();
-    if (b.index + 1 < b.list.length) {
-      b.index += 1;
-      setupBuilderQuestion(b);
-    } else {
-      b.finished = true;
-      state.completedRounds += 1;
-      saveState();
-      AUDIO.playVictory();
-      fireConfetti(45);
-    }
+    if (b.index + 1 < b.list.length) { b.index += 1; setupBuilderQuestion(b); }
+    else { b.finished = true; state.completedRounds += 1; saveState(); AUDIO.playVictory(); fireConfetti(45); }
     render();
   }
 
-  // ==================== 5. 语气雷达 (TONE RADAR) ====================
-  function initRadar(scope = "episode") {
+  // ==================== 5. 🎧 听音秒选 (LISTEN BLITZ) ====================
+  function initListen(scope = "episode") {
     const curEp = getCurrentEp();
-    const cards = shuffle(getRadarPool(scope, curEp.code));
-    radarState = {
+    const pool = scope === "season" ? allItems : curEp.items;
+    const chosen = shuffle(pool).slice(0, Math.min(10, pool.length));
+    listenState = {
       scope,
       epCode: curEp.code,
-      cards,
+      questions: chosen.map(it => {
+        const q = buildListenQuestionForItem(it);
+        return { ...q, shuffledOptions: shuffle(q.options) };
+      }),
       index: 0,
       score: 0,
       combo: 0,
+      peeked: false,
       answered: null,
       finished: false
     };
+    if (listenState.questions.length) {
+      setTimeout(() => AUDIO.speak(listenState.questions[0].phrase), 120);
+    }
   }
 
-  function renderRadar() {
+  function renderListen() {
     const curEp = getCurrentEp();
-    if (!radarState || (radarState.scope === "episode" && radarState.epCode !== curEp.code)) initRadar("episode");
-    const r = radarState;
+    if (!listenState || (listenState.scope === "episode" && listenState.epCode !== curEp.code)) initListen("episode");
+    const l = listenState;
 
     const filterBar = `
       <div class="filter-bar">
-        <button class="chip ${r.scope === "episode" ? "active" : ""}" data-radar-scope="episode">📺 本集 (${curEp.code}) 语气雷达</button>
-        <button class="chip ${r.scope === "season_caution" ? "active" : ""}" data-radar-scope="season_caution">🌍 全季 79 条雷区专项特训</button>
+        <button class="chip ${l.scope === "episode" ? "active" : ""}" data-listen-scope="episode">📺 本集 (${curEp.code}) 听音秒选</button>
+        <button class="chip ${l.scope === "season" ? "active" : ""}" data-listen-scope="season">🌍 全季 257 条随机磨耳朵</button>
       </div>
     `;
 
-    if (r.finished) {
-      const acc = Math.round((r.score / r.cards.length) * 100);
+    if (l.finished) {
+      const acc = Math.round((l.score / l.questions.length) * 100);
       return `
         <div class="game-shell">
           ${filterBar}
           <div class="card victory-card">
-            <div class="victory-emoji">🚨</div>
-            <h3>语气雷达校准完成！</h3>
+            <div class="victory-emoji">🎧</div>
+            <h3>磨耳朵通关！听力反应越来越快啦！</h3>
             <p style="color:var(--ink-muted);margin-bottom:16px">
-              识破 <b>${r.score} / ${r.cards.length}</b> 个语气场景（正确率 ${acc}%）！
+              本轮听对 <b>${l.score} / ${l.questions.length}</b> 题（正确率 ${acc}%），没听出来的已自动存进错题本！
             </p>
             <div class="hero-actions" style="justify-content:center">
-              <button class="btn btn-primary" data-radar-scope="${r.scope}">🔄 再测一轮</button>
+              <button class="btn btn-primary" data-listen-scope="${l.scope}">🔄 再听一轮</button>
               <button class="btn btn-purple" data-jump="mistakes">🔁 去错题挑战馆</button>
             </div>
           </div>
@@ -1399,9 +1319,9 @@
       `;
     }
 
-    const card = r.cards[r.index];
-    const item = itemMap.get(card.itemUid);
-    const rec = state.mistakeRecords[card.key];
+    const q = l.questions[l.index];
+    const item = itemMap.get(q.itemUid);
+    const rec = state.mistakeRecords[q.key];
 
     return `
       <div class="game-shell">
@@ -1409,30 +1329,56 @@
         <div class="card">
           <div class="stage-header">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-              <span class="ep-code-pill">${card.epCode}</span>
-              <span class="badge badge-time">第 ${r.index + 1} / ${r.cards.length} 题</span>
+              <span class="ep-code-pill">${q.epCode}</span>
+              <span class="badge badge-daily">🎧 第 ${l.index + 1} / ${l.questions.length} 题</span>
               ${rec ? `<span class="counter-pill counter-wrong">错 ${rec.wrongCount} 次 · 挑战 ${rec.retryAttempts} 次</span>` : ""}
             </div>
-            <div class="combo-badge ${r.combo >= 3 ? "hot" : ""}">🔥 连击 x${r.combo}</div>
+            <div class="combo-badge ${l.combo >= 3 ? "hot" : ""}">🔥 连击 x${l.combo}</div>
           </div>
 
-          <div class="radar-card">
-            <span class="badge badge-cat">词条 ${item.uid} · ${esc(item.phrase)}</span>
-            <p class="radar-quote">${esc(card.situation)}</p>
-            <div class="radar-actions">
-              <button class="radar-choice safe" data-radar-pick="safe" ${r.answered ? "disabled" : ""}>🌟 黄色高频 · 日常直接用</button>
-              <button class="radar-choice caution" data-radar-pick="caution" ${r.answered ? "disabled" : ""}>⚠️ 留意语气/对象 · 慎用</button>
+          <div class="listen-card">
+            <div style="font-size:0.86rem;color:var(--ink-muted);font-weight:700">听美音读出的高频表达，选出正确中文意思</div>
+            <button class="listen-big-btn" data-speak="${esc(q.phrase)}">🔊 点击听发音</button>
+            <div class="listen-sub-actions">
+              <button class="btn btn-sm" data-speak-slow="${esc(q.phrase)}">🐢 0.7x 慢速听</button>
+              <button class="btn btn-sm btn-yellow" data-speak="${esc(q.example)}">💬 听整句例句</button>
+              <button class="btn btn-sm" id="btnListenPeek">${l.peeked || l.answered ? "👀 已显示英文" : "👀 偷看英文"}</button>
             </div>
+            ${l.peeked || l.answered ? `<div class="listen-peek">${esc(q.phrase)}</div>` : ""}
           </div>
 
-          ${r.answered ? `
-            <div class="feedback-panel ${r.answered.ok ? "ok" : "err"}">
+          <div class="options-grid">
+            ${q.shuffledOptions.map((opt, idx) => {
+              let cls = "option-btn";
+              if (l.answered) {
+                if (opt.correct) cls += " correct";
+                else if (l.answered.idx === idx) cls += " wrong";
+              }
+              return `
+                <button class="${cls}" data-listen-opt="${idx}" ${l.answered ? "disabled" : ""}>
+                  <span class="opt-key">${idx + 1}</span>
+                  <span>${esc(opt.text)}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+
+          ${l.answered ? `
+            <div class="feedback-panel ${l.answered.ok ? "ok" : "err"}">
               <div class="feedback-head">
-                <span class="feedback-title">${r.answered.ok ? "✅ 判断精准！+15 XP" : "⚠️ 差点踩坑（已记入错题本）"} · ${esc(card.verdictLabel)}</span>
-                <button class="speak-btn" data-speak="${esc(item.example)}">🔊 听示范例句</button>
+                <span class="feedback-title">${l.answered.ok ? "✅ 听力秒杀！+15 XP" : "💡 没关系，已记入错题本！"}</span>
+                <span class="badge badge-time">⏱ ${item.time}</span>
               </div>
-              <div class="whiteboard-tip">${esc(card.explanation)}</div>
-              <button class="btn btn-dark" id="btnRadarNext">${r.index + 1 < r.cards.length ? "下一张雷达卡 (Enter) →" : "查看得分 →"}</button>
+              ${!l.answered.ok && l.answered.why ? `<p style="font-weight:700;color:#9F1239;margin-bottom:8px">${esc(l.answered.why)}</p>` : ""}
+              <div class="whiteboard-tip">
+                <b>${esc(item.phrase)}</b>（${esc(item.meaning)}）<br/>
+                ${esc(item.note)}
+              </div>
+              <div class="example-box">
+                <button class="speak-btn" data-speak="${esc(item.example)}">🔊 听例句</button>
+                <span><b>${esc(item.example)}</b> — ${esc(item.exampleCn)}</span>
+              </div>
+              <button class="btn btn-dark" id="btnListenNext">${l.index + 1 < l.questions.length ? "下一题 (Enter) →" : "查看战绩 →"}</button>
             </div>
           ` : ""}
         </div>
@@ -1440,49 +1386,53 @@
     `;
   }
 
-  function handleRadarPick(choice) {
-    const r = radarState;
-    if (!r || r.answered || r.finished) return;
-    const card = r.cards[r.index];
-    const ok = choice === card.verdict;
-    r.answered = { choice, ok };
-    if (ok) {
-      r.score += 1;
-      r.combo += 1;
-      if (r.combo > state.bestCombo) state.bestCombo = r.combo;
-      AUDIO.playCorrect(r.combo);
+  function handleListenAnswer(idx) {
+    const l = listenState;
+    if (!l || l.answered || l.finished) return;
+    const q = l.questions[l.index];
+    const opt = q.shuffledOptions[idx];
+    l.answered = { idx, ok: opt.correct, why: opt.why || "" };
+    if (opt.correct) {
+      l.score += 1;
+      l.combo += 1;
+      if (l.combo > state.bestCombo) state.bestCombo = l.combo;
+      AUDIO.playCorrect(l.combo);
+      if (l.combo % 4 === 0) fireConfetti(26);
     } else {
-      r.combo = 0;
+      l.combo = 0;
       AUDIO.playWrong();
     }
     recordMistakeOrResult({
-      key: card.key,
-      type: "radar",
-      epCode: card.epCode,
-      itemUid: card.itemUid,
-      prompt: card.situation,
-      answer: card.verdictLabel,
-      isCorrect: ok,
+      key: q.key,
+      type: "listen",
+      epCode: q.epCode,
+      itemUid: q.itemUid,
+      prompt: `听美音「${q.phrase}」，选出正确中文含义`,
+      answer: q.meaning,
+      isCorrect: opt.correct,
       isRetryMode: false,
       xpGain: 15
     });
     render();
   }
 
-  function nextRadar() {
-    const r = radarState;
+  function nextListen() {
+    const l = listenState;
     AUDIO.playClick();
-    if (r.index + 1 < r.cards.length) {
-      r.index += 1;
-      r.answered = null;
+    if (l.index + 1 < l.questions.length) {
+      l.index += 1;
+      l.answered = null;
+      l.peeked = false;
+      render();
+      setTimeout(() => AUDIO.speak(l.questions[l.index].phrase), 120);
     } else {
-      r.finished = true;
+      l.finished = true;
       state.completedRounds += 1;
       saveState();
       AUDIO.playVictory();
       fireConfetti(42);
+      render();
     }
-    render();
   }
 
   // ==================== 6. 错题本 & 错题重复挑战馆 (MISTAKES) ====================
@@ -1493,7 +1443,7 @@
       if (!rec) continue;
       const q = reconstructMistakeQuestion(rec);
       if (q) {
-        if (q.kind === "story") q.shuffledOptions = shuffle(q.data.options);
+        if (q.kind === "story" || q.kind === "listen") q.shuffledOptions = shuffle(q.data.options);
         if (q.kind === "builder") {
           const allTokens = [...q.data.chunks, ...(q.data.distractors || [])];
           q.bank = shuffle(allTokens.map((text, i) => ({ id: i, text })));
@@ -1502,19 +1452,10 @@
         queue.push(q);
       }
     }
-    if (!queue.length) {
-      showToast("当前没有可挑战的错题！");
-      return;
-    }
-    arenaState = {
-      queue,
-      index: 0,
-      passed: 0,
-      failedKeys: [],
-      answered: null,
-      finished: false
-    };
+    if (!queue.length) { showToast("当前没有可挑战的错题！"); return; }
+    arenaState = { queue, index: 0, passed: 0, failedKeys: [], answered: null, finished: false };
     render();
+    if (queue[0].kind === "listen") setTimeout(() => AUDIO.speak(queue[0].data.phrase), 150);
   }
 
   function renderMistakeArena() {
@@ -1529,7 +1470,7 @@
               本轮挑战 <b>${a.queue.length}</b> 道错题，成功攻克 <b>${a.passed}</b> 道！每道题的「错误次数」和「重复挑战次数」已实时存档更新。
             </p>
             <div class="hero-actions" style="justify-content:center">
-              ${a.failedKeys.length ? `<button class="btn btn-primary" id="btnArenaRetryFailed">🔥 立刻重刷刚才仍错的 ${a.failedKeys.length} 题</button>` : ""}
+              ${a.failedKeys.length ? `<button class="btn btn-primary" id="btnArenaRetryFailed">🔥 重刷刚才仍错的 ${a.failedKeys.length} 题</button>` : ""}
               <button class="btn btn-yellow" id="btnArenaRetryAll">🔁 再挑战一遍这 ${a.queue.length} 题</button>
               <button class="btn btn-dark" id="btnArenaBack">📋 返回错题本查看次数记录</button>
             </div>
@@ -1541,7 +1482,7 @@
     const cur = a.queue[a.index];
     const rec = state.mistakeRecords[cur.rec.key] || cur.rec;
     const it = itemMap.get(rec.itemUid);
-    const typeLabels = { story: "🎬 情境闯关", builder: "🧩 造句拼拼乐", radar: "🚨 语气雷达", match_quiz: "⚡ 消消乐词义" };
+    const typeLabels = { story: "🎬 情境闯关", builder: "🧩 造句拼拼乐", listen: "🎧 听音秒选", match_quiz: "⚡ 消消乐词义" };
 
     let bodyHtml = "";
     if (cur.kind === "story") {
@@ -1567,11 +1508,35 @@
           }).join("")}
         </div>
       `;
+    } else if (cur.kind === "listen") {
+      const q = cur.data;
+      bodyHtml = `
+        <div class="listen-card">
+          <div style="font-size:0.85rem;color:var(--ink-muted);font-weight:700">重听这道高频错题，选出正确中文含义</div>
+          <button class="listen-big-btn" data-speak="${esc(q.phrase)}">🔊 点击听发音</button>
+          <div class="listen-sub-actions">
+            <button class="btn btn-sm" data-speak-slow="${esc(q.phrase)}">🐢 0.7x 慢速</button>
+            <button class="btn btn-sm btn-yellow" data-speak="${esc(q.example)}">💬 听例句</button>
+            <button class="btn btn-sm" id="btnArenaPeek">${cur.peeked || a.answered ? "👀 已显示英文" : "👀 偷看英文"}</button>
+          </div>
+          ${cur.peeked || a.answered ? `<div class="listen-peek">${esc(q.phrase)}</div>` : ""}
+        </div>
+        <div class="options-grid">
+          ${cur.shuffledOptions.map((opt, idx) => {
+            let cls = "option-btn";
+            if (a.answered) {
+              if (opt.correct) cls += " correct";
+              else if (a.answered.idx === idx) cls += " wrong";
+            }
+            return `<button class="${cls}" data-arena-opt="${idx}" ${a.answered ? "disabled" : ""}><span class="opt-key">${idx + 1}</span><span>${esc(opt.text)}</span></button>`;
+          }).join("")}
+        </div>
+      `;
     } else if (cur.kind === "match_quiz") {
       const q = cur.data;
       bodyHtml = `
         <div class="dialogue-box" style="text-align:center">
-          <p style="font-size:0.86rem;color:var(--ink-muted);margin-bottom:8px">选出这个英文表达最准确的中文含义：</p>
+          <p style="font-size:0.86rem;color:var(--ink-muted);margin-bottom:8px">选出这个黄色高频表达最准确的中文含义：</p>
           <div class="prompt-line" style="display:flex;justify-content:center;align-items:center;gap:10px">
             <span>${esc(q.phrase)}</span>
             <button class="speak-btn" data-speak="${esc(q.phrase)}">🔊</button>
@@ -1586,18 +1551,6 @@
             }
             return `<button class="${cls}" data-arena-opt="${idx}" ${a.answered ? "disabled" : ""}><span class="opt-key">${idx + 1}</span><span>${esc(opt.text)}</span></button>`;
           }).join("")}
-        </div>
-      `;
-    } else if (cur.kind === "radar") {
-      const card = cur.data;
-      bodyHtml = `
-        <div class="radar-card">
-          <span class="badge badge-cat">词条 ${rec.itemUid} · ${esc(it ? it.phrase : "")}</span>
-          <p class="radar-quote">${esc(card.situation)}</p>
-          <div class="radar-actions">
-            <button class="radar-choice safe" data-arena-radar="safe" ${a.answered ? "disabled" : ""}>🌟 黄色高频 · 日常直接用</button>
-            <button class="radar-choice caution" data-arena-radar="caution" ${a.answered ? "disabled" : ""}>⚠️ 留意语气/对象 · 慎用</button>
-          </div>
         </div>
       `;
     } else if (cur.kind === "builder") {
@@ -1631,7 +1584,7 @@
       fbHtml = `
         <div class="feedback-panel ${ok ? "ok" : "err"}">
           <div class="feedback-head">
-            <span class="feedback-title">${ok ? "✅ 攻克成功！+25 XP" : "❌ 这次还是踩坑了，下次继续攻克它！"}</span>
+            <span class="feedback-title">${ok ? "✅ 攻克成功！+25 XP" : "❌ 这次还是踩坑了，下次继续攻克！"}</span>
             <div class="mistake-counters">
               <span class="counter-pill counter-wrong">❌ 累计错 ${updated.wrongCount} 次</span>
               <span class="counter-pill counter-tries">⚔️ 挑战 ${updated.retryAttempts} 次</span>
@@ -1684,26 +1637,14 @@
     const cur = a.queue[a.index];
     const rec = cur.rec;
     a.answered = { ok, ...extra };
-    if (ok) {
-      a.passed += 1;
-      AUDIO.playCorrect(3);
-    } else {
-      if (!a.failedKeys.includes(rec.key)) a.failedKeys.push(rec.key);
-      AUDIO.playWrong();
-    }
+    if (ok) { a.passed += 1; AUDIO.playCorrect(3); }
+    else { if (!a.failedKeys.includes(rec.key)) a.failedKeys.push(rec.key); AUDIO.playWrong(); }
     recordMistakeOrResult({
-      key: rec.key,
-      type: rec.type,
-      epCode: rec.epCode,
-      itemUid: rec.itemUid,
-      prompt: rec.prompt,
-      answer: rec.answer,
-      isCorrect: ok,
-      isRetryMode: true,
-      xpGain: 25
+      key: rec.key, type: rec.type, epCode: rec.epCode, itemUid: rec.itemUid,
+      prompt: rec.prompt, answer: rec.answer, isCorrect: ok, isRetryMode: true, xpGain: 25
     });
     const it = itemMap.get(rec.itemUid);
-    if (it) AUDIO.speak(cur.kind === "builder" ? cur.data.answer : it.phrase);
+    if (it && cur.kind !== "listen") AUDIO.speak(cur.kind === "builder" ? cur.data.answer : it.phrase);
     render();
   }
 
@@ -1728,7 +1669,7 @@
     else if (f.sort === "recent") filtered.sort((a, b) => (b.lastWrongAt || 0) - (a.lastWrongAt || 0));
     else if (f.sort === "leastTried") filtered.sort((a, b) => (a.retryAttempts || 0) - (b.retryAttempts || 0));
 
-    const typeMap = { story: "🎬 情境", builder: "🧩 拼句", radar: "🚨 雷达", match: "⚡ 消消乐" };
+    const typeMap = { story: "🎬 情境", builder: "🧩 拼句", listen: "🎧 听音", match: "⚡ 消消乐" };
 
     const cardsHtml = filtered.length ? filtered.map(m => {
       const it = itemMap.get(m.itemUid);
@@ -1755,7 +1696,7 @@
 
           ${it ? `
             <div class="codex-phrase" style="font-size:1.02rem">
-              <span class="${it.daily ? "hl-text" : ""}">${esc(it.phrase)} <small style="color:var(--teal)">${esc(it.meaning)}</small></span>
+              <span class="hl-text">${esc(it.phrase)} <small style="color:var(--teal)">${esc(it.meaning)}</small></span>
               <button class="speak-btn" data-speak="${esc(it.phrase)}">🔊</button>
             </div>
           ` : ""}
@@ -1777,7 +1718,7 @@
         <div style="font-size:2.4rem;margin-bottom:8px">🎉</div>
         <p style="font-weight:800;font-size:1rem">${allM.length === 0 ? "目前还没有错题记录！" : "当前筛选条件下没有错题"}</p>
         <p style="color:var(--ink-muted);font-size:0.86rem;margin-top:6px">
-          ${allM.length === 0 ? "在「情境闯关 / 气泡消消乐 / 造句拼拼乐 / 语气雷达」中答错的每一道题都会自动保存在这里，记录错误次数并随时重复挑战。" : "换个筛选条件试试，或继续刷题积累！"}
+          ${allM.length === 0 ? "在「情境闯关 / 气泡消消乐 / 造句拼拼乐 / 听音秒选」中答错的每一道黄色高频题都会自动保存在这里，记录错误次数并随时重复挑战。" : "换个筛选条件试试吧！"}
         </p>
       </div>
     `;
@@ -1787,7 +1728,7 @@
         <div class="stage-header" style="margin-bottom:6px">
           <div>
             <h2 style="font-size:1.35rem;font-weight:900">🔁 错题本 & 错题重复挑战馆</h2>
-            <p style="font-size:0.85rem;color:var(--ink-muted)">每道错题永久存档（攻克后也不会消失），清晰记录「错误次数」「重复挑战次数」「答对次数」，随时可反复刷到脱口而出！</p>
+            <p style="font-size:0.85rem;color:var(--ink-muted)">每道错题永久存档（攻克后也不会消失），清晰记录「错误次数」「重复挑战次数」「答对次数」，随时反复刷到脱口而出！</p>
           </div>
         </div>
 
@@ -1818,7 +1759,7 @@
             <option value="all" ${f.type === "all" ? "selected" : ""}>全部题型</option>
             <option value="story" ${f.type === "story" ? "selected" : ""}>🎬 情境闯关</option>
             <option value="builder" ${f.type === "builder" ? "selected" : ""}>🧩 造句拼拼乐</option>
-            <option value="radar" ${f.type === "radar" ? "selected" : ""}>🚨 语气雷达</option>
+            <option value="listen" ${f.type === "listen" ? "selected" : ""}>🎧 听音秒选</option>
             <option value="match" ${f.type === "match" ? "selected" : ""}>⚡ 气泡消消乐</option>
           </select>
           <select id="mistakeSortSelect" class="search-input" style="flex:0 0 auto;min-width:155px">
@@ -1840,15 +1781,15 @@
     `;
   }
 
-  // ==================== 7. 白板图鉴 (CODEX) ====================
+  // ==================== 7. 白板图鉴 (CODEX - 257 条黄色高频) ====================
   function renderCodex() {
     const curEp = getCurrentEp();
     const f = codexFilter;
     const baseItems = f.ep === "all" ? allItems : curEp.items;
 
     const list = baseItems.filter(it => {
-      if (f.tab === "daily" && !it.daily) return false;
-      if (f.tab === "caution" && it.daily) return false;
+      if (f.tab === "unmastered" && getMastery(it.uid) >= 2) return false;
+      if (f.tab === "mastered" && getMastery(it.uid) < 2) return false;
       if (f.tab === "starred" && !state.starred.includes(it.uid)) return false;
       if (f.ep === "current" && f.scene > 0 && it.scene !== f.scene) return false;
       if (f.query.trim()) {
@@ -1866,11 +1807,12 @@
       const ep = epMap.get(it.epCode);
       const sc = ep.scenes.find(s => s.id === it.scene) || ep.scenes[0];
       return `
-        <article class="codex-card ${it.daily ? "is-daily" : "is-caution"}">
+        <article class="codex-card is-daily">
           <div class="codex-top">
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
               <span class="badge badge-time">${it.epCode} #${String(it.id).padStart(2, "0")} · ${it.time}</span>
-              ${it.daily ? `<span class="badge badge-daily">🌟 高频</span>` : `<span class="badge badge-caution">⚠️ 留意语气</span>`}
+              <span class="badge badge-daily">🌟 高频</span>
+              <span class="badge badge-cat">${esc(it.category)}</span>
             </div>
             <div style="display:flex;align-items:center;gap:5px">
               <span class="stars" title="掌握度 ${m}/3">${stars}</span>
@@ -1878,7 +1820,7 @@
             </div>
           </div>
           <div class="codex-phrase">
-            <span class="${f.maskMode === "en" ? "masked" : ""} ${it.daily ? "hl-text" : ""}" data-unmask>${esc(it.phrase)}</span>
+            <span class="${f.maskMode === "en" ? "masked" : ""} hl-text" data-unmask>${esc(it.phrase)}</span>
             <button class="speak-btn" data-speak="${esc(it.phrase)}">🔊</button>
           </div>
           <div class="codex-meaning ${f.maskMode === "cn" ? "masked" : ""}" data-unmask>${esc(it.meaning)}</div>
@@ -1892,7 +1834,7 @@
           </div>
         </article>
       `;
-    }).join("") : `<div class="card" style="grid-column:1/-1;text-align:center;padding:30px">没有匹配的词条</div>`;
+    }).join("") : `<div class="card" style="grid-column:1/-1;text-align:center;padding:30px">没有匹配的黄色高频词条</div>`;
 
     const errataHtml = f.ep === "current" && curEp.subtitleNotes && curEp.subtitleNotes.length ? `
       <section class="easter-egg">
@@ -1904,10 +1846,10 @@
     return `
       <div class="card" style="margin-bottom:14px">
         <div class="codex-toolbar">
-          <input type="search" id="codexSearch" class="search-input" placeholder="🔍 搜索英文、中文或用法（支持全季 336 条检索）..." value="${esc(f.query)}" />
-          <select id="codexScope" class="search-input" style="flex:0 0 auto;min-width:155px">
+          <input type="search" id="codexSearch" class="search-input" placeholder="🔍 搜索英文、中文或用法（支持全季 257 条黄色高频检索）..." value="${esc(f.query)}" />
+          <select id="codexScope" class="search-input" style="flex:0 0 auto;min-width:160px">
             <option value="current" ${f.ep === "current" ? "selected" : ""}>当前集：${curEp.code} (${curEp.items.length}条)</option>
-            <option value="all" ${f.ep === "all" ? "selected" : ""}>🌍 第一季全部 336 条</option>
+            <option value="all" ${f.ep === "all" ? "selected" : ""}>🌟 第一季全部 257 条</option>
           </select>
           ${f.ep === "current" ? `
             <select id="codexScene" class="search-input" style="flex:0 0 auto;min-width:155px">
@@ -1921,9 +1863,9 @@
         </div>
 
         <div class="filter-bar" style="margin-bottom:0">
-          <button class="chip ${f.tab === "all" ? "active" : ""}" data-codex-tab="all">全部 (${baseItems.length})</button>
-          <button class="chip ${f.tab === "daily" ? "active" : ""}" data-codex-tab="daily">🌟 黄色高频 (${baseItems.filter(x => x.daily).length})</button>
-          <button class="chip ${f.tab === "caution" ? "active" : ""}" data-codex-tab="caution">⚠️ 留意语气 (${baseItems.filter(x => !x.daily).length})</button>
+          <button class="chip ${f.tab === "all" ? "active" : ""}" data-codex-tab="all">🌟 全部高频 (${baseItems.length})</button>
+          <button class="chip ${f.tab === "unmastered" ? "active" : ""}" data-codex-tab="unmastered">📌 未掌握 (${baseItems.filter(x => getMastery(x.uid) < 2).length})</button>
+          <button class="chip ${f.tab === "mastered" ? "active" : ""}" data-codex-tab="mastered">✅ 已掌握 (${baseItems.filter(x => getMastery(x.uid) >= 2).length})</button>
           <button class="chip ${f.tab === "starred" ? "active" : ""}" data-codex-tab="starred">❤️ 收藏 (${baseItems.filter(x => state.starred.includes(x.uid)).length})</button>
           <span style="margin-left:auto;font-size:0.79rem;color:var(--ink-muted)">显示 <b>${list.length}</b> 条 · 点击模糊文字可偷看</span>
         </div>
@@ -1934,7 +1876,7 @@
     `;
   }
 
-  // ==================== 存档备份弹窗 ====================
+  // ==================== 存档弹窗 ====================
   const backupModal = document.getElementById("backupModal");
 
   function openBackupModal() {
@@ -1956,7 +1898,7 @@
       showToast("❌ 存档格式无效，请检查内容");
       return;
     }
-    state = {
+    state = sanitizeYellowOnly({
       ...structuredClone(defaultState),
       ...obj,
       prefs: { ...defaultState.prefs, ...(obj.prefs || {}) },
@@ -1964,21 +1906,20 @@
       mistakeRecords: obj.mistakeRecords || {},
       starred: Array.isArray(obj.starred) ? obj.starred : [],
       studyDays: Array.isArray(obj.studyDays) ? obj.studyDays : []
-    };
-    if (!epMap.has(state.currentEp)) state.currentEp = "S01E01";
+    });
     saveState();
     backupModal.hidden = true;
     showToast("✅ 存档恢复成功！进度与错题记录已同步");
     render();
   }
 
-  // ==================== 主渲染与事件绑定 ====================
+  // ==================== 渲染与事件 ====================
   function render() {
     if (currentView === "home") root.innerHTML = renderHome();
     else if (currentView === "story") root.innerHTML = renderStory();
     else if (currentView === "match") root.innerHTML = renderMatch();
     else if (currentView === "builder") root.innerHTML = renderBuilder();
-    else if (currentView === "radar") root.innerHTML = renderRadar();
+    else if (currentView === "listen") root.innerHTML = renderListen();
     else if (currentView === "mistakes") root.innerHTML = renderMistakes();
     else if (currentView === "codex") root.innerHTML = renderCodex();
     updateHUD();
@@ -1991,20 +1932,18 @@
     if (t.id === "brandHome") { AUDIO.playClick(); setView("home"); return; }
     if (t.classList.contains("nav-tab")) { AUDIO.playClick(); setView(t.dataset.view); return; }
     if (t.dataset.speak) { AUDIO.speak(t.dataset.speak); return; }
+    if (t.dataset.speakSlow) { AUDIO.speak(t.dataset.speakSlow, 0.7); return; }
     if (t.hasAttribute("data-unmask")) { t.classList.toggle("revealed"); return; }
     if (t.dataset.jump) { AUDIO.playClick(); setView(t.dataset.jump); return; }
 
-    // 选集跳转
     if (t.dataset.epGo) {
       AUDIO.playClick();
       const targetView = t.dataset.epGo;
-      const ep = t.dataset.ep;
       if (targetView === "codex") { codexFilter.ep = "current"; codexFilter.scene = 0; }
-      setView(targetView, { ep });
+      setView(targetView, { ep: t.dataset.ep });
       return;
     }
 
-    // 场景跳转
     if (t.dataset.action === "go-story") { AUDIO.playClick(); setView("story", { scene: Number(t.dataset.scene) }); return; }
     if (t.dataset.action === "go-match") { AUDIO.playClick(); setView("match", { scene: Number(t.dataset.scene), mode: "scene" }); return; }
     if (t.dataset.action === "go-codex") {
@@ -2029,15 +1968,11 @@
     // Builder
     if (t.dataset.builderPick !== undefined) {
       const idx = Number(t.dataset.builderPick);
-      if (!builderState.picked.includes(idx)) {
-        builderState.picked.push(idx); builderState.checked = null; AUDIO.playClick(); render();
-      }
+      if (!builderState.picked.includes(idx)) { builderState.picked.push(idx); builderState.checked = null; AUDIO.playClick(); render(); }
       return;
     }
     if (t.dataset.builderRemove !== undefined) {
-      builderState.picked.splice(Number(t.dataset.builderRemove), 1);
-      builderState.checked = null; AUDIO.playClick(); render();
-      return;
+      builderState.picked.splice(Number(t.dataset.builderRemove), 1); builderState.checked = null; AUDIO.playClick(); render(); return;
     }
     if (t.id === "btnBuilderCheck") { handleBuilderCheck(); return; }
     if (t.id === "btnBuilderHint") { applyBuilderHint(builderState); render(); return; }
@@ -2045,24 +1980,18 @@
     if (t.id === "btnBuilderNext") { nextBuilder(); return; }
     if (t.id === "btnBuilderRestart") { AUDIO.playClick(); initBuilder(); render(); return; }
 
-    // Radar
-    if (t.dataset.radarScope) { AUDIO.playClick(); initRadar(t.dataset.radarScope); render(); return; }
-    if (t.dataset.radarPick) { handleRadarPick(t.dataset.radarPick); return; }
-    if (t.id === "btnRadarNext") { nextRadar(); return; }
+    // Listen
+    if (t.dataset.listenScope) { AUDIO.playClick(); initListen(t.dataset.listenScope); render(); return; }
+    if (t.id === "btnListenPeek" && listenState) { listenState.peeked = true; AUDIO.playClick(); render(); return; }
+    if (t.dataset.listenOpt !== undefined) { handleListenAnswer(Number(t.dataset.listenOpt)); return; }
+    if (t.id === "btnListenNext") { nextListen(); return; }
 
     // Mistakes & Arena
     if (t.dataset.mStatus) { mistakeFilter.status = t.dataset.mStatus; AUDIO.playClick(); render(); return; }
-    if (t.dataset.arenaSingle) {
-      AUDIO.playClick();
-      setView("mistakes", { startArenaKeys: [t.dataset.arenaSingle] });
-      return;
-    }
+    if (t.dataset.arenaSingle) { AUDIO.playClick(); setView("mistakes", { startArenaKeys: [t.dataset.arenaSingle] }); return; }
     if (t.dataset.arenaEp) {
-      const epCode = t.dataset.arenaEp;
-      const keys = getAllMistakeList().filter(m => m.epCode === epCode && m.status === "active").map(m => m.key);
-      AUDIO.playClick();
-      setView("mistakes", { startArenaKeys: keys });
-      return;
+      const keys = getAllMistakeList().filter(m => m.epCode === t.dataset.arenaEp && m.status === "active").map(m => m.key);
+      AUDIO.playClick(); setView("mistakes", { startArenaKeys: keys }); return;
     }
     if (t.id === "btnChallengeActive") {
       const keys = getAllMistakeList().filter(m => m.status === "active").sort((a, b) => b.wrongCount - a.wrongCount).map(m => m.key);
@@ -2078,27 +2007,18 @@
       AUDIO.playClick(); startMistakeArena(keys); return;
     }
     if (t.dataset.deleteMistake) {
-      const key = t.dataset.deleteMistake;
-      delete state.mistakeRecords[key];
-      saveState();
-      showToast("已移出错题本");
-      render();
-      return;
+      delete state.mistakeRecords[t.dataset.deleteMistake];
+      saveState(); showToast("已移出错题本"); render(); return;
     }
 
-    // Arena controls
     if (t.id === "btnArenaBack") { AUDIO.playClick(); arenaState = null; render(); return; }
+    if (t.id === "btnArenaPeek" && arenaState) { arenaState.queue[arenaState.index].peeked = true; AUDIO.playClick(); render(); return; }
     if (t.dataset.arenaOpt !== undefined && arenaState && !arenaState.answered) {
       const idx = Number(t.dataset.arenaOpt);
       const cur = arenaState.queue[arenaState.index];
-      const opts = cur.kind === "story" ? cur.shuffledOptions : cur.data.options;
+      const opts = (cur.kind === "story" || cur.kind === "listen") ? cur.shuffledOptions : cur.data.options;
       const opt = opts[idx];
       submitArenaAnswer(opt.correct, { idx, why: opt.why || "" });
-      return;
-    }
-    if (t.dataset.arenaRadar && arenaState && !arenaState.answered) {
-      const cur = arenaState.queue[arenaState.index];
-      submitArenaAnswer(t.dataset.arenaRadar === cur.data.verdict, { choice: t.dataset.arenaRadar });
       return;
     }
     if (t.dataset.arenaBpick !== undefined && arenaState && !arenaState.answered) {
@@ -2108,9 +2028,7 @@
       return;
     }
     if (t.dataset.arenaBremove !== undefined && arenaState && !arenaState.answered) {
-      const cur = arenaState.queue[arenaState.index];
-      cur.picked.splice(Number(t.dataset.arenaBremove), 1); AUDIO.playClick(); render();
-      return;
+      arenaState.queue[arenaState.index].picked.splice(Number(t.dataset.arenaBremove), 1); AUDIO.playClick(); render(); return;
     }
     if (t.id === "btnArenaBHint" && arenaState && !arenaState.answered) {
       const cur = arenaState.queue[arenaState.index];
@@ -2125,8 +2043,7 @@
         const idx = cur.bank.findIndex((tok, i) => tok.text === targetText && !cur.picked.includes(i));
         if (idx !== -1) { cur.picked.push(idx); AUDIO.playClick(); }
       }
-      render();
-      return;
+      render(); return;
     }
     if (t.id === "btnArenaBClear" && arenaState && !arenaState.answered) {
       arenaState.queue[arenaState.index].picked = []; AUDIO.playClick(); render(); return;
@@ -2142,40 +2059,28 @@
       if (arenaState.index + 1 < arenaState.queue.length) {
         arenaState.index += 1;
         arenaState.answered = null;
+        render();
+        const nxt = arenaState.queue[arenaState.index];
+        if (nxt.kind === "listen") setTimeout(() => AUDIO.speak(nxt.data.phrase), 120);
       } else {
-        arenaState.finished = true;
-        state.completedRounds += 1;
-        saveState();
-        AUDIO.playVictory();
-        fireConfetti(48);
+        arenaState.finished = true; state.completedRounds += 1; saveState(); AUDIO.playVictory(); fireConfetti(48); render();
       }
-      render();
       return;
     }
-    if (t.id === "btnArenaRetryFailed" && arenaState) {
-      startMistakeArena([...arenaState.failedKeys]); return;
-    }
-    if (t.id === "btnArenaRetryAll" && arenaState) {
-      startMistakeArena(arenaState.queue.map(q => q.rec.key)); return;
-    }
+    if (t.id === "btnArenaRetryFailed" && arenaState) { startMistakeArena([...arenaState.failedKeys]); return; }
+    if (t.id === "btnArenaRetryAll" && arenaState) { startMistakeArena(arenaState.queue.map(q => q.rec.key)); return; }
 
     // Codex
     if (t.dataset.codexTab) { codexFilter.tab = t.dataset.codexTab; AUDIO.playClick(); render(); return; }
     if (t.dataset.mask) { codexFilter.maskMode = t.dataset.mask; AUDIO.playClick(); render(); return; }
     if (t.dataset.starItem) {
       const uid = t.dataset.starItem;
-      if (state.starred.includes(uid)) {
-        state.starred = state.starred.filter(x => x !== uid);
-        showToast("已移出收藏夹");
-      } else {
-        state.starred.push(uid);
-        showToast("❤️ 已加入重点收藏");
-      }
+      if (state.starred.includes(uid)) { state.starred = state.starred.filter(x => x !== uid); showToast("已移出收藏夹"); }
+      else { state.starred.push(uid); showToast("❤️ 已加入重点收藏"); }
       saveState(); render(); return;
     }
   });
 
-  // 下拉选择与搜索输入
   epSelector.addEventListener("change", () => {
     AUDIO.playClick();
     selectEpisode(epSelector.value, true);
@@ -2201,20 +2106,15 @@
     if (e.target.id === "mistakeSortSelect") { mistakeFilter.sort = e.target.value; render(); }
   });
 
-  // 顶部按钮与存档弹窗
   document.getElementById("btnSlowSpeech").addEventListener("click", () => {
     const nextSlow = !AUDIO.isSlowMode();
-    AUDIO.setSlowMode(nextSlow);
-    state.prefs.slow = nextSlow;
-    saveState();
+    AUDIO.setSlowMode(nextSlow); state.prefs.slow = nextSlow; saveState();
     showToast(nextSlow ? "🐢 已切换为 0.7x 慢速精听" : "⚡ 已恢复正常美音语速");
   });
 
   document.getElementById("btnToggleSfx").addEventListener("click", () => {
     const next = !AUDIO.isSfx();
-    AUDIO.setSfx(next);
-    state.prefs.sfx = next;
-    saveState();
+    AUDIO.setSfx(next); state.prefs.sfx = next; saveState();
     showToast(next ? "🔊 游戏音效已开启" : "🔇 游戏音效已静音");
   });
 
@@ -2226,9 +2126,7 @@
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
-    a.download = `tbbt-s01-progress-${todayStr()}.json`;
-    a.click();
+    a.href = url; a.download = `tbbt-s01-yellow257-${todayStr()}.json`; a.click();
     URL.revokeObjectURL(url);
     showToast("📤 存档文件已开始下载");
   });
@@ -2250,49 +2148,40 @@
       const code = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
       await navigator.clipboard.writeText(code);
       showToast("📋 存档口令已复制，可发到手机/电脑粘贴恢复");
-    } catch {
-      showToast("❌ 复制失败，请使用下载 JSON 存档");
-    }
+    } catch { showToast("❌ 复制失败，请使用下载 JSON 存档"); }
   });
 
   document.getElementById("btnApplyCode").addEventListener("click", () => {
     const val = document.getElementById("pasteCodeInput").value.trim();
     if (!val) return;
     try {
-      const json = decodeURIComponent(escape(atob(val)));
-      applyImportedState(JSON.parse(json));
+      applyImportedState(JSON.parse(decodeURIComponent(escape(atob(val)))));
       document.getElementById("pasteCodeInput").value = "";
-    } catch {
-      showToast("❌ 存档口令格式不对");
-    }
+    } catch { showToast("❌ 存档口令格式不对"); }
   });
 
   document.getElementById("btnResetAllProgress").addEventListener("click", () => {
     if (confirm("确定要清空全部 17 集进度、XP 和所有错题记录吗？此操作无法撤销。")) {
       state = structuredClone(defaultState);
-      saveState();
-      backupModal.hidden = true;
-      showToast("已清空全部进度");
-      render();
+      saveState(); backupModal.hidden = true; showToast("已清空全部进度"); render();
     }
   });
 
-  // 键盘快捷键
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
     if (currentView === "story" && storyState && !storyState.finished) {
       if (!storyState.answered && ["1", "2", "3", "4"].includes(e.key)) handleStoryAnswer(Number(e.key) - 1);
       else if (storyState.answered && e.key === "Enter") nextStory();
+    } else if (currentView === "listen" && listenState && !listenState.finished) {
+      if (!listenState.answered && ["1", "2", "3", "4"].includes(e.key)) handleListenAnswer(Number(e.key) - 1);
+      else if (listenState.answered && e.key === "Enter") nextListen();
     } else if (currentView === "builder" && builderState && !builderState.finished) {
       if (builderState.checked && builderState.checked.ok && e.key === "Enter") nextBuilder();
-    } else if (currentView === "radar" && radarState && !radarState.finished) {
-      if (radarState.answered && e.key === "Enter") nextRadar();
     } else if (currentView === "mistakes" && arenaState && !arenaState.finished && arenaState.answered && e.key === "Enter") {
       document.getElementById("btnArenaNext")?.click();
     }
   });
 
-  // 启动渲染
   touchStudyDay();
   saveState();
   render();

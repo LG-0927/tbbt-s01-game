@@ -1,4 +1,4 @@
-// S01E01 精选剧情对话题 + 精选语气雷达卡 + 全季角色与头衔配置
+// S01E01 精选黄色高频剧情对话题 + 全季角色与头衔配置
 window.TBBT_CURATED = {
   characters: {
     leonard: { name: "Leonard", emoji: "🤓", bg: "#DBEAFE", role: "热心室友" },
@@ -6,8 +6,7 @@ window.TBBT_CURATED = {
     penny: { name: "Penny", emoji: "🌸", bg: "#FCE7F3", role: "4B 新邻居" },
     howard: { name: "Howard", emoji: "🛸", bg: "#FEF3C7", role: "航天工程师" },
     raj: { name: "Raj", emoji: "🔭", bg: "#EDE9FE", role: "天体物理学家" },
-    receptionist: { name: "前台", emoji: "📋", bg: "#F1F5F9", role: "帕萨迪纳" },
-    kurt: { name: "路人 / 前任", emoji: "🚪", bg: "#FEE2E2", role: "剧集角色" }
+    receptionist: { name: "前台", emoji: "📋", bg: "#F1F5F9", role: "帕萨迪纳" }
   },
 
   ranks: [
@@ -15,11 +14,12 @@ window.TBBT_CURATED = {
     { minXp: 150, title: "室友协议签署者", icon: "📜" },
     { minXp: 400, title: "中餐外卖常客", icon: "🥡" },
     { minXp: 800, title: "加州理工研究员", icon: "🧪" },
-    { minXp: 1500, title: "弦理论口语达人", icon: "⚛️" },
-    { minXp: 2600, title: "Bazinga 全季大师", icon: "🏆" },
-    { minXp: 4000, title: "诺贝尔口语得主", icon: "🥇" }
+    { minXp: 1400, title: "弦理论口语达人", icon: "⚛️" },
+    { minXp: 2300, title: "Bazinga 全季大师", icon: "🏆" },
+    { minXp: 3500, title: "诺贝尔口语得主", icon: "🥇" }
   ],
 
+  // 全部为 S01E01 黄色高亮高频词条
   e01Story: [
     {
       key: "story:S01E01:01", epCode: "S01E01", scene: 1, itemUid: "S01E01-01", speaker: "leonard",
@@ -54,7 +54,7 @@ window.TBBT_CURATED = {
         { text: "Make yourself at home", correct: true },
         { text: "Make you at home", correct: false, why: "待客用语固定用反身代词 yourself（多位客人用 yourselves）。" },
         { text: "Take your home", correct: false, why: "正确表达是 Make yourself at home。" },
-        { text: "Be in your own league", correct: false, why: "out of my league 是配不上/超出能力。" }
+        { text: "Take your time", correct: false, why: "Take your time 是“慢慢来，不着急”。" }
       ]
     },
     {
@@ -90,7 +90,7 @@ window.TBBT_CURATED = {
         { text: "Would it be weird", correct: true },
         { text: "Will it be weird", correct: false, why: "试探冒昧请求用 Would it be weird if I + 过去式缓和语气。" },
         { text: "Is it a little hitch", correct: false, why: "a little hitch 指办事遇到小障碍。" },
-        { text: "To what end", correct: false, why: "To what end? 是极正式地追问目的。" }
+        { text: "How so", correct: false, why: "How so? 是追问“怎么说？”。" }
       ]
     },
     {
@@ -125,8 +125,8 @@ window.TBBT_CURATED = {
       options: [
         { text: "That’s the beauty of it.", correct: true },
         { text: "That’s the hitch of it.", correct: false, why: "hitch 是小麻烦，表示最巧妙吸引人的地方用 That’s the beauty of it." },
-        { text: "Here we go.", correct: false, why: "Here we go. 是叹气说“又来了”。" },
-        { text: "It’s out of my league.", correct: false, why: "out of my league 是配不上/超出能力。" }
+        { text: "Hang on.", correct: false, why: "Hang on. 是“等一下”。" },
+        { text: "Point taken.", correct: false, why: "Point taken. 是“有道理，这点我认”。" }
       ]
     },
     {
@@ -136,9 +136,9 @@ window.TBBT_CURATED = {
       promptLine: "“The new route is worse.” — “______”",
       options: [
         { text: "How so?", correct: true },
-        { text: "To what end?", correct: false, why: "日常请对方展开解释原因用 How so?，语调放轻更像好奇。" },
-        { text: "Get lost!", correct: false, why: "Get lost! 是粗鲁命令“滚开”。" },
-        { text: "Take your time.", correct: false, why: "Take your time. 是“慢慢来”。" }
+        { text: "Take your time.", correct: false, why: "Take your time. 是“慢慢来，不着急”。" },
+        { text: "I’d love to.", correct: false, why: "I’d love to. 是欣然接受邀请。" },
+        { text: "I know, right?", correct: false, why: "I know, right? 是热情附和“可不是嘛”。" }
       ]
     },
     {
@@ -148,9 +148,9 @@ window.TBBT_CURATED = {
       promptLine: "______. Let’s check the numbers again.",
       options: [
         { text: "Point taken", correct: true },
-        { text: "What’s your point", correct: false, why: "What’s your point? 是追问结论，承认有道理是 Point taken!" },
         { text: "Lesson pinned", correct: false, why: "正确应答是 Point taken。" },
-        { text: "Smooth", correct: false, why: "Smooth 常作反话挖苦。" }
+        { text: "Hang on", correct: false, why: "Hang on 是“等一下”。" },
+        { text: "Kick back", correct: false, why: "kick back 是歇一歇、放松一下。" }
       ]
     },
     {
@@ -162,7 +162,7 @@ window.TBBT_CURATED = {
         { text: "fill it out", correct: true },
         { text: "fill out it", correct: false, why: "fill out 接代词 it / these 时，代词只能放中间 → fill it out!" },
         { text: "spell it up", correct: false, why: "填表是 fill out，讲清细节是 spell out。" },
-        { text: "pick it out", correct: false, why: "pick out 是挑选。" }
+        { text: "pick it out", correct: false, why: "pick out 是挑选，去取是 pick it up。" }
       ]
     },
     {
@@ -179,14 +179,14 @@ window.TBBT_CURATED = {
     },
     {
       key: "story:S01E01:22", epCode: "S01E01", scene: 4, itemUid: "S01E01-22", speaker: "leonard",
-      setting: "Kurt 楼下 · 17:59",
+      setting: "楼下门口 · 17:59",
       context: "取电视进不了楼门，Leonard 说“我们碰到点小麻烦”：",
       promptLine: "We hit ______ with the front door.",
       options: [
         { text: "a little hitch", correct: true },
-        { text: "a little muscle", correct: false, why: "小障碍/小麻烦是 a little hitch（反义 without a hitch）。" },
-        { text: "a little jerk", correct: false, why: "jerk 是骂人混蛋。" },
-        { text: "a little scene", correct: false, why: "have a scene 是闹得难堪。" }
+        { text: "a little favor", correct: false, why: "favor 是帮忙，小障碍/小麻烦是 a little hitch（反义 without a hitch）。" },
+        { text: "a little trick", correct: false, why: "trick 是操作诀窍，小麻烦是 a little hitch。" },
+        { text: "a little lesson", correct: false, why: "lesson 是教训，办事小障碍用 a little hitch。" }
       ]
     },
     {
@@ -210,7 +210,7 @@ window.TBBT_CURATED = {
         { text: "I know, right?", correct: true },
         { text: "Point taken.", correct: false, why: "热情附和朋友的感叹用 I know, right? 比 I agree 更兴奋自然。" },
         { text: "This isn’t a good time.", correct: false, why: "这是婉拒“现在不太方便”。" },
-        { text: "Here we go.", correct: false, why: "叹气说 Here we go 是“又来了”。" }
+        { text: "Take your time.", correct: false, why: "这是“慢慢来，不着急”。" }
       ]
     },
     {
@@ -245,120 +245,9 @@ window.TBBT_CURATED = {
       options: [
         { text: "dragged you through this", correct: true },
         { text: "broke up with you", correct: false, why: "那是分手！连累人跟着受罪是 drag someone through this。" },
-        { text: "hit on you", correct: false, why: "hit on someone 是调情搭讪。" },
+        { text: "picked you up", correct: false, why: "pick you up 是去接你。" },
         { text: "pinned you on this", correct: false, why: "正确搭配是 drag someone through this。" }
       ]
-    },
-    {
-      key: "story:S01E01:41", epCode: "S01E01", scene: 7, itemUid: "S01E01-41", speaker: "leonard",
-      setting: "楼梯间 · 19:56",
-      context: "自嘲“那场国际象棋比赛远超我的实力”，用本集习语：",
-      promptLine: "That chess tournament is way ______.",
-      options: [
-        { text: "out of my league", correct: true },
-        { text: "off by my league", correct: false, why: "固定习语是 be out of one's league。" },
-        { text: "done with my league", correct: false, why: "be done with 是受够了/完成了。" },
-        { text: "on my league", correct: false, why: "正确介词是 out of。" }
-      ]
-    },
-    {
-      key: "story:S01E01:46", epCode: "S01E01", scene: 8, itemUid: "S01E01-46", speaker: "sheldon",
-      setting: "楼道 · 18:47",
-      context: "瘦弱的 Sheldon 认真说“你负责谈，我负责当打手撑场”：",
-      promptLine: "You do the talking. I’ll ______.",
-      options: [
-        { text: "be the muscle", correct: true },
-        { text: "be the hitch", correct: false, why: "hitch 是小麻烦，当打手/出力撑场是 be the muscle。" },
-        { text: "be the jerk", correct: false, why: "jerk 是混蛋。" },
-        { text: "be the guts", correct: false, why: "正确俚语是 be the muscle。" }
-      ]
-    },
-    {
-      key: "story:S01E01:48", epCode: "S01E01", scene: 8, itemUid: "S01E01-48", speaker: "raj",
-      setting: "4A 客厅 · 20:40",
-      context: "朋友把约会对象名字叫错了，你拖长音挖苦“你可真行啊”：",
-      promptLine: "“I called my date by the wrong name.” — “______”",
-      options: [
-        { text: "Smooth.", correct: true },
-        { text: "Holy smokes!", correct: false, why: "出糗时拖长音反话挖苦用 Smooth." },
-        { text: "Hang on.", correct: false, why: "Hang on. 是等一下。" },
-        { text: "I’d love to.", correct: false, why: "这是欣然答应邀请。" }
-      ]
-    }
-  ],
-
-  e01Radar: [
-    {
-      key: "radar:S01E01:13", epCode: "S01E01", itemUid: "S01E01-13",
-      situation: "开会时同事讲了 5 分钟数据，你直接打断问：\"What’s your point?\"",
-      verdict: "caution", verdictLabel: "⚠️ 留意语气/对象",
-      explanation: "直问 What’s your point? 像在质疑对方。开会更稳妥的问法：How does that affect our plan?"
-    },
-    {
-      key: "radar:S01E01:15", epCode: "S01E01", itemUid: "S01E01-15",
-      situation: "朋友拉你闲聊八卦，你一脸严肃回一句：\"To what end?\"",
-      verdict: "caution", verdictLabel: "⚠️ 过于正式（自带 Sheldon 笑点）",
-      explanation: "To what end? 措辞非常郑重，日常讨论目标可以说 What are we trying to achieve?"
-    },
-    {
-      key: "radar:S01E01:04", epCode: "S01E01", itemUid: "S01E01-04",
-      situation: "朋友第一次来家做客，你笑着说：\"Make yourself at home. I’ll put the kettle on.\"",
-      verdict: "safe", verdictLabel: "🌟 日常高频 · 放心用",
-      explanation: "非常暖心自然的待客用语！多位客人时把 yourself 换成 yourselves。"
-    },
-    {
-      key: "radar:S01E01:07", epCode: "S01E01", itemUid: "S01E01-07",
-      situation: "朋友问 \"Do you mind if I open the window?\"，你不介意，直接热情回：\"Yes!\"",
-      verdict: "caution", verdictLabel: "⚠️ 踩坑！容易让人以为你介意",
-      explanation: "Do you mind...? 问“你介意吗？”，单答 Yes 容易让人以为你介意！应答 No, go ahead."
-    },
-    {
-      key: "radar:S01E01:35", epCode: "S01E01", itemUid: "S01E01-35",
-      situation: "同事刚犯错，你拍拍他问：\"Have you learned your lesson?\"",
-      verdict: "caution", verdictLabel: "⚠️ 像在居高临下训人",
-      explanation: "说自己 I’ve learned my lesson. 是反省（高频安全），反问别人就容易像训话！"
-    },
-    {
-      key: "radar:S01E01:45", epCode: "S01E01", itemUid: "S01E01-45",
-      situation: "赶工需要安静，你对旁边的同事说：\"Get lost!\"",
-      verdict: "caution", verdictLabel: "⚠️ 粗鲁命令 · 极易伤人",
-      explanation: "Get lost! 是“滚开！”。请人暂时别打扰应改说 I need a little space."
-    },
-    {
-      key: "radar:S01E01:12", epCode: "S01E01", itemUid: "S01E01-12",
-      situation: "请邻居周末帮忙喂猫，补一句：\"It’s okay if you say no.\"",
-      verdict: "safe", verdictLabel: "🌟 日常高频 · 情商拉满",
-      explanation: "提出费时间的请求时提前说明可以拒绝，配合 Can I ask you a favor? 效果极佳！"
-    },
-    {
-      key: "radar:S01E01:38", epCode: "S01E01", itemUid: "S01E01-38",
-      situation: "想问“他刚才是在跟我普通聊天吗”，却用了 \"Was he hitting on me?\"",
-      verdict: "caution", verdictLabel: "⚠️ 含调情追求意味",
-      explanation: "hit on someone 带示爱或性吸引意味，普通友好搭话用 start a conversation。"
-    },
-    {
-      key: "radar:S01E01:42", epCode: "S01E01", itemUid: "S01E01-42",
-      situation: "吵架时对人说 \"I’m done with you.\" 跟下班说 \"I’m done with work.\" 语气一样轻吗？",
-      verdict: "caution", verdictLabel: "⚠️ 对人说语气极重！",
-      explanation: "对事只是忙完了/下班了，对人则是“受够了，不想再来往”！"
-    },
-    {
-      key: "radar:S01E01:29", epCode: "S01E01", itemUid: "S01E01-29",
-      situation: "好朋友感叹夕阳绝美，你兴奋地接一句：\"I know, right?\"",
-      verdict: "safe", verdictLabel: "🌟 日常高频 · 超地道",
-      explanation: "比干巴巴的 I agree 热情自然得多，非常适合附和朋友！"
-    },
-    {
-      key: "radar:S01E01:44", epCode: "S01E01", itemUid: "S01E01-44",
-      situation: "只是不太喜欢某位新同学，就脱口而出 \"I hate his guts.\"",
-      verdict: "caution", verdictLabel: "⚠️ 程度过猛 · 慎用",
-      explanation: "hate someone’s guts 是“恨透了/恨之入骨”，比 don’t like 强烈得多。"
-    },
-    {
-      key: "radar:S01E01:09", epCode: "S01E01", itemUid: "S01E01-09",
-      situation: "正在忙突然接到电话，你说：\"This isn’t a good time. Can I call you back at six?\"",
-      verdict: "safe", verdictLabel: "🌟 日常高频 · 教科书婉拒",
-      explanation: "婉拒的同时给出替代时间，体面又周到！"
     }
   ]
 };
