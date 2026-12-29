@@ -1,18 +1,31 @@
-// 音效合成引擎（Web Audio API）+ 英语口语朗读引擎（Web Speech API）
+// 音效合成引擎（Web Audio API）+ 真人级美音 MP3 播放引擎（兼容全部安卓/iOS/微信浏览器）
 window.TBBT_AUDIO = (() => {
   let ctx = null;
   let sfxEnabled = true;
-  let speechRate = 0.96;
+  let speechRate = 1.0; // 1.0 正常自然，0.72 慢速精听
   let preferredVoice = null;
+  let activeBtn = null;
+
+  // 复用单个 Audio 元素，确保在安卓/iOS 点击手势内 100% 解锁播放
+  const player = new Audio();
+  player.preload = "auto";
+
+  function clearActiveBtn() {
+    if (activeBtn) {
+      activeBtn.classList.remove("is-playing");
+      activeBtn = null;
+    }
+  }
+
+  player.addEventListener("ended", clearActiveBtn);
+  player.addEventListener("pause", clearActiveBtn);
 
   function ensureCtx() {
     if (!ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) ctx = new AudioCtx();
     }
-    if (ctx && ctx.state === "suspended") {
-      ctx.resume().catch(() => {});
-    }
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
     return ctx;
   }
 
@@ -57,6 +70,16 @@ window.TBBT_AUDIO = (() => {
     tone(880, 0.09, "sine", 0.09, 0.04);
   }
 
+  function normalizeText(text) {
+    return String(text || "")
+      .replace(/…|\.\.\./g, " something ")
+      .replace(/\[.*?\]|〔.*?〕/g, "")
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function pickVoice() {
     if (!("speechSynthesis" in window)) return null;
     const voices = window.speechSynthesis.getVoices() || [];
@@ -70,7 +93,7 @@ window.TBBT_AUDIO = (() => {
       const hit = voices.find(fn);
       if (hit) return hit;
     }
-    return voices[0];
+    return null;
   }
 
   if ("speechSynthesis" in window) {
@@ -78,38 +101,71 @@ window.TBBT_AUDIO = (() => {
     preferredVoice = pickVoice();
   }
 
-  function cleanForSpeech(text) {
-    return String(text || "")
-      .replace(/…|\.\.\./g, " something ")
-      .replace(/\[.*?\]|〔.*?〕/g, "")
-      .replace(/[“”]/g, '"')
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-
-  function speak(text, customRate) {
+  function fallbackSpeech(cleaned, rate) {
+    clearActiveBtn();
     if (!("speechSynthesis" in window)) return;
-    const cleaned = cleanForSpeech(text);
-    if (!cleaned) return;
     try {
       const synth = window.speechSynthesis;
       synth.cancel();
-      if (synth.paused) synth.resume();
-      const utter = new SpeechSynthesisUtterance(cleaned);
-      utter.lang = "en-US";
-      utter.rate = customRate || speechRate;
-      utter.pitch = 1.0;
-      const v = preferredVoice || pickVoice();
-      if (v) utter.voice = v;
-      synth.speak(utter);
-    } catch (e) {}
+      // 避免安卓 Chromium cancel() 同帧吞掉新语音的 bug
+      setTimeout(() => {
+        try {
+          if (synth.paused) synth.resume();
+          const utter = new SpeechSynthesisUtterance(cleaned);
+          utter.lang = "en-US";
+          utter.rate = rate;
+          const v = preferredVoice || pickVoice();
+          if (v) utter.voice = v;
+          synth.speak(utter);
+        } catch {}
+      }, 60);
+    } catch {}
+  }
+
+  function speak(text, customRate, triggerBtn) {
+    const cleaned = normalizeText(text);
+    if (!cleaned) return;
+    const rate = customRate || speechRate;
+    const manifest = window.TBBT_AUDIO_MANIFEST || {};
+    const mp3Path = manifest[cleaned.toLowerCase()];
+
+    clearActiveBtn();
+    if (triggerBtn) {
+      activeBtn = triggerBtn;
+      activeBtn.classList.add("is-playing");
+    }
+
+    if (mp3Path) {
+      try {
+        player.pause();
+        player.src = mp3Path;
+        player.currentTime = 0;
+        player.preservesPitch = true;
+        player.mozPreservesPitch = true;
+        player.webkitPreservesPitch = true;
+        player.playbackRate = rate;
+        player.onerror = () => fallbackSpeech(cleaned, rate);
+        const p = player.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            clearActiveBtn();
+            // 自动播放被拦截时不报错，等待用户点击发音按钮即可
+          });
+        }
+        return;
+      } catch {
+        // fall through to Web Speech fallback
+      }
+    }
+
+    fallbackSpeech(cleaned, rate);
   }
 
   return {
     playClick, playCorrect, playWrong, playVictory, playPop, speak,
     setSfx(v) { sfxEnabled = !!v; },
     isSfx() { return sfxEnabled; },
-    setSlowMode(isSlow) { speechRate = isSlow ? 0.72 : 0.96; },
+    setSlowMode(isSlow) { speechRate = isSlow ? 0.72 : 1.0; },
     isSlowMode() { return speechRate < 0.85; }
   };
 })();

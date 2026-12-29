@@ -1283,7 +1283,7 @@
       finished: false
     };
     if (listenState.questions.length) {
-      setTimeout(() => AUDIO.speak(listenState.questions[0].phrase), 120);
+      AUDIO.speak(listenState.questions[0].phrase);
     }
   }
 
@@ -1423,8 +1423,8 @@
       l.index += 1;
       l.answered = null;
       l.peeked = false;
+      AUDIO.speak(l.questions[l.index].phrase);
       render();
-      setTimeout(() => AUDIO.speak(l.questions[l.index].phrase), 120);
     } else {
       l.finished = true;
       state.completedRounds += 1;
@@ -1454,8 +1454,8 @@
     }
     if (!queue.length) { showToast("当前没有可挑战的错题！"); return; }
     arenaState = { queue, index: 0, passed: 0, failedKeys: [], answered: null, finished: false };
+    if (queue[0].kind === "listen") AUDIO.speak(queue[0].data.phrase);
     render();
-    if (queue[0].kind === "listen") setTimeout(() => AUDIO.speak(queue[0].data.phrase), 150);
   }
 
   function renderMistakeArena() {
@@ -1931,8 +1931,8 @@
 
     if (t.id === "brandHome") { AUDIO.playClick(); setView("home"); return; }
     if (t.classList.contains("nav-tab")) { AUDIO.playClick(); setView(t.dataset.view); return; }
-    if (t.dataset.speak) { AUDIO.speak(t.dataset.speak); return; }
-    if (t.dataset.speakSlow) { AUDIO.speak(t.dataset.speakSlow, 0.7); return; }
+    if (t.dataset.speak) { AUDIO.speak(t.dataset.speak, null, t); return; }
+    if (t.dataset.speakSlow) { AUDIO.speak(t.dataset.speakSlow, 0.72, t); return; }
     if (t.hasAttribute("data-unmask")) { t.classList.toggle("revealed"); return; }
     if (t.dataset.jump) { AUDIO.playClick(); setView(t.dataset.jump); return; }
 
@@ -2059,9 +2059,9 @@
       if (arenaState.index + 1 < arenaState.queue.length) {
         arenaState.index += 1;
         arenaState.answered = null;
-        render();
         const nxt = arenaState.queue[arenaState.index];
-        if (nxt.kind === "listen") setTimeout(() => AUDIO.speak(nxt.data.phrase), 120);
+        if (nxt.kind === "listen") AUDIO.speak(nxt.data.phrase);
+        render();
       } else {
         arenaState.finished = true; state.completedRounds += 1; saveState(); AUDIO.playVictory(); fireConfetti(48); render();
       }

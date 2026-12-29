@@ -831,6 +831,17 @@ body {
 .listen-big-btn:hover { transform: scale(1.03); }
 .listen-big-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 
+.is-playing {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+  animation: audioPulse 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes audioPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.04); }
+}
+
 .listen-sub-actions {
   display: flex;
   justify-content: center;
